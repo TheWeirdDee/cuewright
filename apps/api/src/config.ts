@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { AEVUM_CHAIN_ID, AEVUM_EXPLORER_URL, AEVUM_RPC_URL, TUSD8_ADDRESS } from "@cuewright/aevum";
+
+const addr = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+
+/** Validated at startup; the process refuses to start on a missing or inconsistent value. No fallbacks. */
+export const configSchema = z.object({
+  APP_ENV: z.enum(["development", "test", "hosted"]).default("development"),
+  APP_URL: z.string().url(),
+  API_PORT: z.coerce.number().int().default(8787),
+  ALLOWED_ORIGINS: z.string().transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean)),
+  DATABASE_URL: z.string().min(1),
+  STORAGE_DIR: z.string().min(1),
+  SIGNED_URL_TTL_SEC: z.coerce.number().int().min(60).max(300).default(180),
+  SESSION_SECRET: z.string().min(32),
+  API_KEY_PEPPER: z.string().min(32),
+  ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/, "64 hex chars"),
+  AEVUM_RPC_URL: z.string().url().default(AEVUM_RPC_URL),
+  AEVUM_CHAIN_ID: z.coerce.number().int().refine((v) => v === AEVUM_CHAIN_ID, "Aevum Testnet only (44005)").default(AEVUM_CHAIN_ID),
+  AEVUM_EXPLORER_URL: z.string().url().default(AEVUM_EXPLORER_URL),
+  TUSD8_ADDRESS: addr.refine((v) => v.toLowerCase() === TUSD8_ADDRESS.toLowerCase(), "official tUSD8 only").default(TUSD8_ADDRESS),
+  SETTLEMENT_ADDRESS: addr,
+  PROVIDER_REGISTRY_ADDRESS: addr,
+  DEPLOY_BLOCK: z.coerce.bigint(),
+  DEPLOY_COMMIT: z.string().min(7),
+  AGENT_ADDRESS: addr,
+  VERIFIER_ADDRESS: addr,
+  SAMPLES_DIR: z.string().min(1),
+  DEMO_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(true),
+  DEMO_MAX_CAP_ATOMIC: z.coerce.bigint().default(150_000n),
+  DEMO_SESSION_TTL_SEC: z.coerce.number().int().default(1800),
+  DEMO_MAX_CONCURRENT: z.coerce.number().int().default(3),
+  DEMO_ASSIGNMENT_TTL_SEC: z.coerce.number().int().min(20).max(300).default(45),
+  MAX_UPLOAD_BYTES: z.coerce.number().int().default(524_288_000),
+  CONFIRMATION_DEPTH: z.coerce.number().int().min(0).default(2),
+  X402_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(false),
+  PREVIEW_PROVIDER_ADDRESS: addr.optional(),
+  PREVIEW_PRICE_ATOMIC: z.coerce.bigint().default(10_000n),
+});
+
+export type Config = z.infer<typeof configSchema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = configSchema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("\n  ");
+    throw new Error(`Invalid configuration:\n  ${issues}`);
+  }
+  return parsed.data;
+}

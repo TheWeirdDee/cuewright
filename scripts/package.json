@@ -8,6 +8,7 @@
     "@cuewright/aevum": "workspace:*",
     "@cuewright/db": "workspace:*",
     "@cuewright/shared": "workspace:*",
+    "@cuewright/agent": "workspace:*",
     "@cuewright/captions": "workspace:*",
     "@cuewright/settlement": "workspace:*",
     "tsx": "4.23.15",

@@ -1,0 +1,146 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { getAddress, type Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { AppError, formatTusd8, randomBytes32 } from "@cuewright/shared";
+import type { Ctx } from "../context.ts";
+import { createSession, ensureWorkspace, requireUser } from "../auth.ts";
+import { decrypt, encrypt, hmacHex } from "../crypto.ts";
+import { createJob, deserializeMandate, fundingIntent } from "../jobs.ts";
+import { importSample, loadSamples, queueFunding } from "./buyer.ts";
+
+/**
+ * The judge path. A demo session gets its own custodial test wallet, funded from the demo pool with a real
+ * tUSD8 transferWithAuthorization. Runs are real jobs against the deployed contracts and real workers.
+ */
+export function registerDemoRoutes(app: FastifyInstance, ctx: Ctx) {
+  const guard = () => {
+    if (!ctx.cfg.DEMO_ENABLED) throw new AppError("FORBIDDEN", "The live demo is turned off on this deployment.");
+  };
+
+  app.post("/v1/demo/sessions", { config: { rateLimit: "demo" } }, async (req, reply) => {
+    guard();
+    const fingerprint = hmacHex(ctx.cfg.SESSION_SECRET, `${req.ip}\n${req.headers["user-agent"] ?? ""}`);
+    const { active } = (await ctx.sql<{ active: number }[]>`
+      select count(*)::int as active from demo_sessions where status in ('CREATED', 'FUNDING', 'READY', 'RUNNING') and expires_at > now()`)[0]!;
+    if (active >= ctx.cfg.DEMO_MAX_CONCURRENT) {
+      throw new AppError("RATE_LIMITED", "Live demo capacity is in use. Open the latest finished run instead, or try again in a few minutes.");
+    }
+    const { mine } = (await ctx.sql<{ mine: number }[]>`
+      select count(*)::int as mine from demo_sessions where client_fingerprint = ${fingerprint} and created_at > now() - interval '1 hour'`)[0]!;
+    if (mine >= 3) throw new AppError("RATE_LIMITED", "You've started several demo runs recently. Open the latest finished run instead.");
+
+    const pk = generatePrivateKey();
+    const wallet = privateKeyToAccount(pk).address.toLowerCase();
+    const [user] = await ctx.sql<{ id: string }[]>`insert into users (wallet_address, chain_id, kind) values (${wallet}, ${ctx.cfg.AEVUM_CHAIN_ID}, 'demo') returning id`;
+    const workspaceId = await ensureWorkspace(ctx, user!.id, "Demo workspace");
+    const [session] = await ctx.sql<{ id: string }[]>`
+      insert into demo_sessions (user_id, workspace_id, wallet_address, wallet_key_enc, cap_atomic, client_fingerprint, status, expires_at)
+      values (${user!.id}, ${workspaceId}, ${wallet}, ${encrypt(ctx.cfg.ENCRYPTION_KEY, pk)}, ${ctx.cfg.DEMO_MAX_CAP_ATOMIC.toString()}, ${fingerprint},
+        'FUNDING', now() + make_interval(secs => ${ctx.cfg.DEMO_SESSION_TTL_SEC}))
+      returning id`;
+    await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('demo.fund', ${`demo.fund:${session!.id}`}, ${ctx.sql.json({ demoSessionId: session!.id })})`;
+    const { csrf } = await createSession(ctx, reply, user!.id);
+    reply.code(201);
+    return { data: { sessionId: session!.id, wallet: getAddress(wallet), status: "FUNDING", capAtomic: ctx.cfg.DEMO_MAX_CAP_ATOMIC.toString(), csrf } };
+  });
+
+  app.get("/v1/demo/session", async (req) => {
+    const u = requireUser(req);
+    const s = await demoSessionFor(ctx, u.userId);
+    const [job] = await ctx.sql<{ id: string }[]>`select id from jobs where demo_session_id = ${s.id} order by created_at desc limit 1`;
+    return {
+      data: {
+        sessionId: s.id,
+        wallet: getAddress(s.wallet_address),
+        status: s.status,
+        capAtomic: s.cap_atomic,
+        cap: formatTusd8(s.cap_atomic),
+        fundingTx: s.funding_tx,
+        returnTx: s.return_tx,
+        expiresAt: s.expires_at,
+        jobId: job?.id ?? null,
+      },
+    };
+  });
+
+  app.post("/v1/demo/run", async (req, reply) => {
+    guard();
+    const u = requireUser(req);
+    const body = z.object({ scenario: z.enum(["recovery", "normal"]).default("recovery") }).strict().parse(req.body ?? {});
+    const s = await demoSessionFor(ctx, u.userId);
+    if (s.status !== "READY") throw new AppError("STATE_CONFLICT", s.status === "FUNDING" ? "The demo wallet is still being funded." : "This demo session can't start another run.");
+    const samples = await loadSamples(ctx);
+    if (!samples[0]) throw new AppError("NOT_FOUND", "No demo recording is installed on this deployment.");
+    const providers = await ctx.sql<{ id: string; slug: string; display_name: string }[]>`
+      select id, slug, display_name from providers where active and not paused and slug in ('cuewright-a', 'cuewright-b') order by slug`;
+    if (providers.length < 2) throw new AppError("NO_PROVIDER", "Both demo providers must be online for a recovery run.");
+
+    const mediaId = await importSample(ctx, s.workspace_id, u.userId, samples[0].id);
+    const plan = await createJob(ctx, {
+      workspaceId: s.workspace_id,
+      userId: u.userId,
+      mediaId,
+      ownerWallet: s.wallet_address,
+      language: "en",
+      profile: "standard",
+      capAtomic: BigInt(s.cap_atomic),
+      providerIds: providers.map((p) => p.id),
+      assignmentTtlSec: ctx.cfg.DEMO_ASSIGNMENT_TTL_SEC,
+      deadlineMinutes: 30,
+      demoSessionId: s.id,
+    });
+    // Recovery scenario: the first provider's worker is told to stop on segment 1 (a controlled interruption of our own worker).
+    if (body.scenario === "recovery") {
+      await ctx.sql`update jobs set stall_scenario = ${ctx.sql.json({ providerSlug: "cuewright-a", segmentIndex: 1, preferProviderSlug: "cuewright-a" })} where id = ${plan.id}`;
+    }
+    const [job] = await ctx.sql<{ mandate_json: Record<string, unknown>; title: string }[]>`select mandate_json, title from jobs where id = ${plan.id}`;
+    const mandate = deserializeMandate(job!.mandate_json);
+    const intent = fundingIntent(ctx, mandate, { fileName: job!.title, providers: providers.map((p) => p.display_name), segments: plan.segments });
+    const account = privateKeyToAccount(decrypt(ctx.cfg.ENCRYPTION_KEY, s.wallet_key_enc) as Hex);
+    const ownerSignature = await account.signTypedData({ ...intent.mandate, message: mandate });
+    const tokenSignature = await account.signTypedData({
+      ...intent.tokenAuthorization,
+      message: { from: mandate.owner, to: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), value: mandate.cap, validAfter: 0n, validBefore: mandate.mandateExpiry, nonce: mandate.fundingNonce },
+    });
+    await queueFunding(ctx, plan.id, ownerSignature, tokenSignature);
+    await ctx.sql`update demo_sessions set status = 'RUNNING' where id = ${s.id}`;
+    const [host] = await ctx.sql<{ hardware: string; model_digest: string }[]>`
+      select hardware, model_digest from provider_instances where provider_id = ${providers[0]!.id} order by last_seen_at desc limit 1`;
+    await ctx.sql`insert into evidence_runs (public_id, job_id, scenario, deployment_commit, source_id, started_at, hardware, model)
+      values (${`run_${randomBytes32().slice(2, 14)}`}, ${plan.id}, ${body.scenario}, ${ctx.cfg.DEPLOY_COMMIT}, ${samples[0].id}, now(),
+        ${host?.hardware ?? "unknown"}, ${host?.model_digest ?? "unknown"})`;
+    reply.code(201);
+    return { data: { jobId: plan.id, scenario: body.scenario } };
+  });
+
+  /** "Stall a demo worker": stops our own provider-A worker on its current claimed segment. Never touches third-party providers. */
+  app.post("/v1/demo/jobs/:id/interrupt", async (req) => {
+    guard();
+    const u = requireUser(req);
+    const s = await demoSessionFor(ctx, u.userId);
+    const jobId = (req.params as { id: string }).id;
+    const rows = await ctx.sql<{ id: string; idx: number; attempt_nonce: bigint }[]>`
+      update assignments a set failure_code = 'DEMO_STALL_REQUESTED', updated_at = now()
+      from jobs j, segments s, providers p
+      where a.job_id = j.id and s.id = a.segment_id and p.id = a.provider_id and j.id = ${jobId} and j.demo_session_id = ${s.id}
+        and p.slug in ('cuewright-a', 'cuewright-b') and a.state in ('ACTIVE', 'CLAIMED') and a.failure_code is null
+        and a.id = (select a2.id from assignments a2 where a2.job_id = j.id and a2.state in ('ACTIVE', 'CLAIMED') order by a2.created_at limit 1)
+      returning a.id, s.idx, a.attempt_nonce`;
+    const hit = rows[0];
+    if (!hit) throw new AppError("STATE_CONFLICT", "No demo worker is holding a segment right now.");
+    await ctx.sql`insert into job_events (job_id, type, segment_idx, attempt_nonce, actor, message)
+      values (${jobId}, 'demo.interrupt', ${hit.idx}, ${hit.attempt_nonce.toString()}, 'demo',
+        'Controlled interruption: a demo worker was stopped. Its assignment will expire on Aevum and the segment will be reassigned.')`;
+    await ctx.sql`update evidence_runs set stall_at = coalesce(stall_at, now()) where job_id = ${jobId}`;
+    return { data: { assignmentId: hit.id, segmentIndex: hit.idx } };
+  });
+}
+
+async function demoSessionFor(ctx: Ctx, userId: string) {
+  const [s] = await ctx.sql<{ id: string; workspace_id: string; wallet_address: string; wallet_key_enc: string; cap_atomic: string; status: string; funding_tx: string | null; return_tx: string | null; expires_at: Date }[]>`
+    select id, workspace_id, wallet_address, wallet_key_enc, cap_atomic, status, funding_tx, return_tx, expires_at from demo_sessions where user_id = ${userId}
+    order by created_at desc limit 1`;
+  if (!s) throw new AppError("NOT_FOUND", "Start a demo session first.");
+  return s;
+}

@@ -315,6 +315,9 @@ importers:
       '@cuewright/aevum':
         specifier: workspace:*
         version: link:../packages/aevum
+      '@cuewright/agent':
+        specifier: workspace:*
+        version: link:../packages/agent
       '@cuewright/captions':
         specifier: workspace:*
         version: link:../packages/captions

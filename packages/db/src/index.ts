@@ -17,7 +17,7 @@ export function connect(url: string, opts: { max?: number; app?: string } = {}):
       bigint: { to: 20, from: [20], serialize: (v: unknown) => String(v), parse: (v: string) => BigInt(v) },
     },
     onnotice: () => undefined,
-  }) as Sql;
+  }) as unknown as Sql;
 }
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");

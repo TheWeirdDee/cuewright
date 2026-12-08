@@ -1,0 +1,80 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join, normalize, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
+import type { Readable } from "node:stream";
+
+/**
+ * Private object storage on a non-public volume. Objects are reachable only through short-lived,
+ * HMAC-signed URLs bound to a key, an expiry and an actor scope (for example one provider's assignment).
+ */
+export class PrivateStorage {
+  constructor(
+    private readonly root: string,
+    private readonly secret: string,
+    private readonly ttlSec: number,
+  ) {}
+
+  path(key: string): string {
+    if (!/^[a-z0-9][a-z0-9/_.-]*$/i.test(key) || key.includes("..")) throw new Error("Invalid object key");
+    const p = normalize(join(this.root, key));
+    if (!p.startsWith(normalize(this.root) + sep)) throw new Error("Invalid object key");
+    return p;
+  }
+
+  async put(key: string, data: Buffer | string): Promise<void> {
+    const p = this.path(key);
+    await mkdir(dirname(p), { recursive: true });
+    await writeFile(p, data);
+  }
+
+  async putStream(key: string, body: Readable, maxBytes: number): Promise<number> {
+    const p = this.path(key);
+    await mkdir(dirname(p), { recursive: true });
+    let size = 0;
+    body.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > maxBytes) body.destroy(new Error("PAYLOAD_TOO_LARGE"));
+    });
+    await pipeline(body, createWriteStream(p));
+    return size;
+  }
+
+  get(key: string): Promise<Buffer> {
+    return readFile(this.path(key));
+  }
+
+  stream(key: string): Readable {
+    return createReadStream(this.path(key));
+  }
+
+  async exists(key: string): Promise<boolean> {
+    return stat(this.path(key)).then(() => true, () => false);
+  }
+
+  async size(key: string): Promise<number> {
+    return (await stat(this.path(key))).size;
+  }
+
+  async remove(prefix: string): Promise<void> {
+    await rm(this.path(prefix), { recursive: true, force: true });
+  }
+
+  sign(key: string, scope: string, ttlSec = this.ttlSec): { url: string; expiresAt: string } {
+    const exp = Math.floor(Date.now() / 1000) + ttlSec;
+    const sig = this.mac(key, scope, exp);
+    return { url: `/v1/files/${key}?exp=${exp}&scope=${encodeURIComponent(scope)}&sig=${sig}`, expiresAt: new Date(exp * 1000).toISOString() };
+  }
+
+  verify(key: string, scope: string, exp: number, sig: string): boolean {
+    if (!Number.isInteger(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+    const expected = Buffer.from(this.mac(key, scope, exp), "hex");
+    const got = Buffer.from(sig, "hex");
+    return expected.length === got.length && timingSafeEqual(expected, got);
+  }
+
+  private mac(key: string, scope: string, exp: number): string {
+    return createHmac("sha256", this.secret).update(`${key}\n${scope}\n${exp}`).digest("hex");
+  }
+}

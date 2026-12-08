@@ -112,6 +112,7 @@ create table api_keys (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid references workspaces(id) on delete cascade,
   provider_id uuid references providers(id) on delete cascade,
+  service text check (service in ('verifier', 'ops')),
   name text not null,
   prefix text not null,
   token_hash text not null unique,
@@ -120,7 +121,7 @@ create table api_keys (
   last_used_at timestamptz,
   revoked_at timestamptz,
   created_at timestamptz not null default now(),
-  check ((workspace_id is null) <> (provider_id is null))
+  check (num_nonnulls(workspace_id, provider_id, service) = 1)
 );
 
 -- ------------------------------------------------------------------ media

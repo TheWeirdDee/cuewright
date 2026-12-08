@@ -1,0 +1,346 @@
+import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { getAddress, type Hex } from "viem";
+import { csvRow } from "@cuewright/captions";
+import { AppError, formatTusd8, parseAtomic, sha256Hex, uuid } from "@cuewright/shared";
+import type { Ctx } from "../context.ts";
+import { requireUser, requireWorkspace } from "../auth.ts";
+import { createJob, deserializeMandate, fundingIntent, verifyFundingSignatures } from "../jobs.ts";
+import { jobSnapshot, receiptsFor } from "../snapshot.ts";
+import { withIdempotency } from "../idempotency.ts";
+
+export interface SampleInfo {
+  id: string;
+  title: string;
+  fileName: string;
+  durationMs: number;
+  sha256: string;
+  license: string;
+  attribution: string;
+  sourceUrl: string;
+  language: string;
+  referenceText: string;
+}
+
+export async function loadSamples(ctx: Ctx): Promise<SampleInfo[]> {
+  const index = JSON.parse(await readFile(join(ctx.cfg.SAMPLES_DIR, "index.json"), "utf8")) as { samples: string[] };
+  return Promise.all(index.samples.map(async (id) => JSON.parse(await readFile(join(ctx.cfg.SAMPLES_DIR, `${id}.json`), "utf8")) as SampleInfo));
+}
+
+/** Copy a consented, pre-segmented sample into a tenant's private storage. Real media, real manifest. */
+export async function importSample(ctx: Ctx, workspaceId: string, userId: string, sampleId: string): Promise<string> {
+  const sample = (await loadSamples(ctx)).find((s) => s.id === sampleId);
+  if (!sample) throw new AppError("NOT_FOUND", "That sample doesn't exist.");
+  const prepared = join(ctx.cfg.SAMPLES_DIR, "prepared", sample.id);
+  const manifest = JSON.parse(await readFile(join(prepared, "manifest.json"), "utf8")) as { segments: { clip_file: string }[]; durationMs: number };
+  const mediaId = uuid();
+  const dir = ctx.storage.path(`media/${mediaId}`);
+  await mkdir(dir, { recursive: true });
+  for (const f of ["manifest.json", "waveform.json", "normalized.wav", ...manifest.segments.map((s) => s.clip_file)]) {
+    await copyFile(join(prepared, f), join(dir, f));
+  }
+  await copyFile(join(ctx.cfg.SAMPLES_DIR, sample.fileName), join(dir, "original"));
+  await ctx.sql`insert into media (id, workspace_id, owner_user_id, file_name, object_key, sha256, size_bytes, mime, codec, duration_ms, sample_rate,
+      audio_track, waveform_key, source_id, source_url, source_license, source_attribution, rights_ack_at, status, retention_at)
+    values (${mediaId}, ${workspaceId}, ${userId}, ${sample.fileName}, ${`media/${mediaId}/original`}, ${sample.sha256},
+      ${await ctx.storage.size(`media/${mediaId}/original`)}, 'audio/wav', 'pcm_s16le', ${manifest.durationMs}, 16000, 0,
+      ${`media/${mediaId}/waveform.json`}, ${sample.id}, ${sample.sourceUrl}, ${sample.license}, ${sample.attribution}, now(), 'READY',
+      now() + interval '7 days')`;
+  return mediaId;
+}
+
+const createJobBody = z
+  .object({
+    mediaId: z.string().uuid(),
+    language: z.string().regex(/^[a-z]{2}$/).default("en"),
+    profile: z.enum(["standard", "reviewed"]).default("standard"),
+    capAtomic: z.string().regex(/^\d+$/),
+    providerIds: z.array(z.string().uuid()).min(1).max(8),
+    deadlineMinutes: z.number().int().min(10).max(24 * 60).default(60),
+  })
+  .strict();
+
+const fundBody = z
+  .object({
+    ownerSignature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+    tokenSignature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+  })
+  .strict();
+
+export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
+  app.get("/v1/samples", async () => ({
+    data: (await loadSamples(ctx)).map(({ referenceText: _r, ...s }) => s),
+  }));
+
+  app.post("/v1/samples/:id/import", async (req) => {
+    const p = requireUser(req);
+    const mediaId = await importSample(ctx, p.workspaceId, p.userId, (req.params as { id: string }).id);
+    return { data: { mediaId } };
+  });
+
+  // Direct private upload: raw body, size-capped while streaming, verified asynchronously by the media worker.
+  app.post("/v1/uploads", { bodyLimit: ctx.cfg.MAX_UPLOAD_BYTES }, async (req, reply) => {
+    const p = requireUser(req);
+    const fileName = String(req.headers["x-file-name"] ?? "").slice(0, 200);
+    if (!fileName || /[\\/]/.test(fileName)) throw new AppError("BAD_REQUEST", "A file name is required.");
+    if (req.headers["x-rights-ack"] !== "true") throw new AppError("VALIDATION_FAILED", "Confirm you have permission to process this recording.");
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError("BAD_REQUEST", "The file is empty.");
+    const mediaId = uuid();
+    await ctx.storage.put(`media/${mediaId}/original`, body);
+    await ctx.sql.begin(async (tx) => {
+      await tx`insert into media (id, workspace_id, owner_user_id, file_name, object_key, sha256, size_bytes, mime, rights_ack_at, status, retention_at)
+        values (${mediaId}, ${p.workspaceId}, ${p.userId}, ${fileName}, ${`media/${mediaId}/original`}, ${sha256Hex(body)}, ${body.length},
+          ${String(req.headers["content-type"] ?? "application/octet-stream")}, now(), 'VERIFYING', now() + interval '7 days')`;
+      await tx`insert into outbox (kind, semantic_key, payload) values ('media.process', ${`media.process:${mediaId}`}, ${tx.json({ mediaId })})`;
+    });
+    reply.code(202);
+    return { data: { mediaId, status: "VERIFYING" } };
+  });
+
+  app.get("/v1/media/:id", async (req) => {
+    const p = requireWorkspace(req, "jobs:read");
+    const [m] = await ctx.sql`select id, file_name, status, reject_reason, duration_ms, size_bytes, source_id, source_attribution, source_license, created_at
+      from media where id = ${(req.params as { id: string }).id} and workspace_id = ${p.workspaceId}`;
+    if (!m) throw new AppError("NOT_FOUND", "That recording doesn't exist.");
+    let segments: unknown[] = [];
+    if (m.status === "READY") {
+      const manifest = JSON.parse((await ctx.storage.get(`media/${m.id}/manifest.json`)).toString()) as { segments: { index: number; core_start: number; core_end: number }[] };
+      segments = manifest.segments.map((s) => ({ index: s.index, startMs: Math.round(s.core_start / 16), endMs: Math.round(s.core_end / 16) }));
+    }
+    return { data: { ...m, segments } };
+  });
+
+  app.get("/v1/media/:id/waveform", async (req) => {
+    const p = requireWorkspace(req, "jobs:read");
+    const [m] = await ctx.sql<{ id: string }[]>`select id from media where id = ${(req.params as { id: string }).id} and workspace_id = ${p.workspaceId} and status = 'READY'`;
+    if (!m) throw new AppError("NOT_FOUND", "That recording doesn't exist.");
+    return { data: JSON.parse((await ctx.storage.get(`media/${m.id}/waveform.json`)).toString()) };
+  });
+
+  app.get("/v1/media/:id/audio-url", async (req) => {
+    const p = requireWorkspace(req, "jobs:read");
+    const [m] = await ctx.sql<{ id: string }[]>`select id from media where id = ${(req.params as { id: string }).id} and workspace_id = ${p.workspaceId} and status = 'READY'`;
+    if (!m) throw new AppError("NOT_FOUND", "That recording doesn't exist.");
+    return { data: ctx.storage.sign(`media/${m.id}/normalized.wav`, `ws:${p.workspaceId}`, 900) };
+  });
+
+  app.post("/v1/jobs", async (req, reply) => {
+    const p = requireUser(req);
+    return withIdempotency(ctx, req, reply, `user:${p.userId}`, async () => {
+      const body = createJobBody.parse(req.body);
+      const res = await createJob(ctx, {
+        workspaceId: p.workspaceId,
+        userId: p.userId,
+        mediaId: body.mediaId,
+        ownerWallet: p.wallet!,
+        language: body.language,
+        profile: body.profile,
+        capAtomic: parseAtomic(body.capAtomic),
+        providerIds: body.providerIds,
+        assignmentTtlSec: 120,
+        deadlineMinutes: body.deadlineMinutes,
+      });
+      return { status: 201, body: { data: { jobId: res.id, chainJobId: res.chainJobId, estimateAtomic: res.estimateAtomic.toString(), segments: res.segments } } };
+    });
+  });
+
+  app.get("/v1/jobs", async (req) => {
+    const p = requireWorkspace(req, "jobs:read");
+    const q = req.query as { status?: string; search?: string; cursor?: string; limit?: string };
+    const limit = Math.min(Number(q.limit ?? 25) || 25, 100);
+    const before = q.cursor ? new Date(Buffer.from(q.cursor, "base64url").toString()) : new Date("9999-01-01");
+    const rows = await ctx.sql`select id, title, status, cap_atomic, created_at,
+        (select paid from chain_jobs c where c.chain_job_id = j.chain_job_id) as paid_atomic,
+        (select count(*) from segments s where s.job_id = j.id) as segments,
+        (select count(*) from segments s where s.job_id = j.id and s.state = 'SETTLED') as settled
+      from jobs j where workspace_id = ${p.workspaceId} and created_at < ${before}
+        ${q.status ? ctx.sql`and status = ${q.status}` : ctx.sql``}
+        ${q.search ? ctx.sql`and title ilike ${"%" + q.search.replace(/[%_]/g, "") + "%"}` : ctx.sql``}
+      order by created_at desc limit ${limit + 1}`;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1] as { created_at: Date } | undefined;
+    return { data: page, nextCursor: rows.length > limit && last ? Buffer.from(last.created_at.toISOString()).toString("base64url") : null };
+  });
+
+  async function ownedJob(req: Parameters<typeof requireWorkspace>[0], scope: "jobs:read" | "jobs:write") {
+    const p = requireWorkspace(req, scope);
+    const [job] = await ctx.sql<{ id: string; workspace_id: string; status: string; mandate_json: Record<string, unknown>; title: string; provider_ids: string[]; chain_job_id: string; demo_session_id: string | null }[]>`
+      select id, workspace_id, status, mandate_json, title, provider_ids, chain_job_id, demo_session_id from jobs
+      where id = ${(req.params as { id: string }).id} and workspace_id = ${p.workspaceId}`;
+    if (!job) throw new AppError("NOT_FOUND", "That job doesn't exist.");
+    return { p, job };
+  }
+
+  app.get("/v1/jobs/:id", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    return { data: await jobSnapshot(ctx, job.id) };
+  });
+
+  app.get("/v1/jobs/:id/events", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const after = Number((req.query as { after?: string }).after ?? 0) || 0;
+    const rows = await ctx.sql`select seq, type, segment_idx, attempt_nonce, actor, message, data, tx_hash, created_at from job_events
+      where job_id = ${job.id} and seq > ${after} order by seq limit 200`;
+    return { data: rows };
+  });
+
+  // Server-sent events with resumable Last-Event-ID; clients may poll /events instead.
+  app.get("/v1/jobs/:id/stream", async (req, reply) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    let last = Number(req.headers["last-event-id"] ?? 0) || 0;
+    reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+    let open = true;
+    req.raw.on("close", () => (open = false));
+    while (open) {
+      const rows = await ctx.sql<{ seq: bigint }[]>`select seq, type, segment_idx, attempt_nonce, message, data, tx_hash, created_at from job_events where job_id = ${job.id} and seq > ${last} order by seq limit 100`;
+      for (const r of rows) {
+        last = Number(r.seq);
+        reply.raw.write(`id: ${last}\nevent: job\ndata: ${JSON.stringify(r, (_k, v) => (typeof v === "bigint" ? v.toString() : v))}\n\n`);
+      }
+      if (!rows.length) reply.raw.write(`: keepalive\n\n`);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    return reply;
+  });
+
+  app.post("/v1/jobs/:id/funding-intent", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const mandate = deserializeMandate(job.mandate_json);
+    const providers = await ctx.sql<{ display_name: string }[]>`select display_name from providers where id = any(${job.provider_ids}) order by slug`;
+    const segs = await ctx.sql<{ n: number }[]>`select count(*)::int as n from segments where job_id = ${job.id}`;
+    return { data: fundingIntent(ctx, mandate, { fileName: job.title, providers: providers.map((x) => x.display_name), segments: segs[0]!.n }) };
+  });
+
+  app.post("/v1/jobs/:id/fund", async (req, reply) => {
+    const { p, job } = await ownedJob(req, "jobs:write");
+    if (p.kind !== "user") throw new AppError("FORBIDDEN", "Only the owner's wallet session can fund a job.");
+    return withIdempotency(ctx, req, reply, `user:${p.userId}`, async () => {
+      const body = fundBody.parse(req.body);
+      const mandate = deserializeMandate(job.mandate_json);
+      if (mandate.owner.toLowerCase() !== p.wallet) throw new AppError("FORBIDDEN", "Only the job owner can fund it.");
+      if (Number(mandate.mandateExpiry) <= Date.now() / 1000) throw new AppError("QUOTE_EXPIRED", "These prices expired. Refresh the quote before approving payment.");
+      if (!(await verifyFundingSignatures(ctx, mandate, body.ownerSignature as Hex, body.tokenSignature as Hex))) {
+        throw new AppError("VALIDATION_FAILED", "Those signatures don't match this job. Nothing was spent.");
+      }
+      await queueFunding(ctx, job.id, body.ownerSignature as Hex, body.tokenSignature as Hex);
+      return { status: 202, body: { data: { status: "FUNDING_PENDING" } } };
+    });
+  });
+
+  app.post("/v1/jobs/:id/pause", async (req) => {
+    const { job } = await ownedJob(req, "jobs:write");
+    await ctx.sql`update jobs set status = 'PAUSED', pause_reason = 'owner', version = version + 1 where id = ${job.id} and status in ('FUNDED', 'ACTIVE')`;
+    await ctx.sql`insert into job_events (job_id, type, actor, message) values (${job.id}, 'job.paused', 'owner', 'New assignments are paused. Work already in progress may still finish.')`;
+    return { data: { status: "PAUSED" } };
+  });
+
+  app.post("/v1/jobs/:id/resume", async (req) => {
+    const { job } = await ownedJob(req, "jobs:write");
+    await ctx.sql`update jobs set status = 'ACTIVE', pause_reason = null, version = version + 1 where id = ${job.id} and status = 'PAUSED'`;
+    await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('job.tick', ${`job.tick:${job.id}:${Date.now()}`}, ${ctx.sql.json({ jobId: job.id })})`;
+    return { data: { status: "ACTIVE" } };
+  });
+
+  // Owner-only chain actions: return exact calldata for the owner's wallet. Demo jobs are signed by the
+  // labelled server-held test wallet through the demo routes instead.
+  app.post("/v1/jobs/:id/owner-action-intent", async (req) => {
+    const { job } = await ownedJob(req, "jobs:write");
+    const action = z.object({ action: z.enum(["cancel", "revoke"]) }).strict().parse(req.body).action;
+    const { encodeFunctionData } = await import("viem");
+    const { jobSettlementAbi } = await import("@cuewright/aevum");
+    return {
+      data: {
+        to: getAddress(ctx.cfg.SETTLEMENT_ADDRESS),
+        data: encodeFunctionData({ abi: jobSettlementAbi, functionName: action, args: [job.chain_job_id as Hex] }),
+        chainId: ctx.cfg.AEVUM_CHAIN_ID,
+        explanation:
+          action === "cancel"
+            ? "Cancel unfinished work and refund the unused budget to your wallet. Confirmed provider payments remain paid."
+            : "Revoke the agent on Aevum. New delegated actions stop once confirmed. A transaction ordered before revocation may still complete.",
+      },
+    };
+  });
+
+  app.post("/v1/jobs/:id/owner-action", async (req) => {
+    const { job } = await ownedJob(req, "jobs:write");
+    const { txHash } = z.object({ txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }).strict().parse(req.body);
+    // Verify the submitted transaction really is the owner's call on this job before recording it.
+    const tx = await ctx.chain.getTransaction({ hash: txHash as Hex }).catch(() => null);
+    if (!tx || tx.to?.toLowerCase() !== ctx.cfg.SETTLEMENT_ADDRESS.toLowerCase() || !tx.input.includes(job.chain_job_id.slice(2))) {
+      throw new AppError("VALIDATION_FAILED", "That transaction is not an action on this job.");
+    }
+    await ctx.sql`insert into job_events (job_id, type, actor, message, tx_hash) values (${job.id}, 'owner.action', 'owner',
+      'Aevum hasn''t confirmed this yet. We''re checking before doing anything again.', ${txHash})`;
+    return { data: { txHash } };
+  });
+
+  app.post("/v1/jobs/:id/segments/:idx/review", async (req) => {
+    const { p, job } = await ownedJob(req, "jobs:write");
+    const idx = Number((req.params as { idx: string }).idx);
+    const body = z.object({ decision: z.enum(["APPROVE", "REJECT"]), reason: z.string().max(500).optional() }).strict().parse(req.body);
+    const [r] = await ctx.sql<{ id: string; result_commitment: string }[]>`
+      select r.id, r.result_commitment from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id
+      where a.job_id = ${job.id} and s.idx = ${idx} and r.state = 'REVIEW' order by r.received_at desc limit 1`;
+    if (!r) throw new AppError("STATE_CONFLICT", "This segment has nothing waiting for review.");
+    await ctx.sql.begin(async (tx) => {
+      await tx`insert into reviews (result_id, reviewer_user_id, decision, reason, accepted_original_digest)
+        values (${r.id}, ${p.userId!}, ${body.decision}, ${body.reason ?? null}, ${body.decision === "APPROVE" ? r.result_commitment : null})`;
+      await tx`insert into outbox (kind, semantic_key, payload) values ('review.decided', ${`review:${r.id}`}, ${tx.json({ resultId: r.id, decision: body.decision })})`;
+    });
+    return { data: { ok: true } };
+  });
+
+  app.get("/v1/jobs/:id/artifacts", async (req) => {
+    const { p, job } = await ownedJob(req, "jobs:read");
+    const rows = await ctx.sql<{ id: string; type: string; version: number; origin: string; sha256: string; object_key: string; created_at: Date }[]>`
+      select id, type, version, origin, sha256, object_key, created_at from artifacts where job_id = ${job.id} order by type, version`;
+    return {
+      data: rows.map((a) => ({ ...a, object_key: undefined, download: ctx.storage.sign(a.object_key, `ws:${p.workspaceId}`) })),
+    };
+  });
+
+  app.get("/v1/jobs/:id/cues", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const [orig] = await ctx.sql<{ object_key: string; version: number }[]>`select object_key, version from artifacts where job_id = ${job.id} and type = 'JSON' and origin = 'original' order by version desc limit 1`;
+    if (!orig) return { data: { original: null, revision: null } };
+    const bundle = JSON.parse((await ctx.storage.get(orig.object_key)).toString()) as { cues: unknown[] };
+    const [rev] = await ctx.sql`select id, number, base_version, cues, status, version, updated_at from revisions where job_id = ${job.id} order by number desc limit 1`;
+    return { data: { original: { version: orig.version, cues: bundle.cues }, revision: rev ?? null } };
+  });
+
+  app.get("/v1/jobs/:id/receipts", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    return { data: await receiptsFor(ctx, job.id) };
+  });
+
+  app.get("/v1/jobs/:id/receipts/export", async (req, reply) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const format = (req.query as { format?: string }).format === "json" ? "json" : "csv";
+    const receipts = await receiptsFor(ctx, job.id);
+    if (format === "json") {
+      reply.header("content-disposition", `attachment; filename="cuewright-receipts-${job.id}.json"`);
+      return { jobId: job.id, chainJobId: job.chain_job_id, chainId: ctx.cfg.AEVUM_CHAIN_ID, settlement: ctx.cfg.SETTLEMENT_ADDRESS, token: ctx.cfg.TUSD8_ADDRESS, receipts };
+    }
+    const lines = [
+      csvRow(["job_id", "chain_job_id", "event", "segment", "attempt", "to", "provider", "amount_atomic", "amount_tusd8", "tx_hash", "block", "observed_at_utc"]),
+      ...receipts.map((r) =>
+        csvRow([job.id, job.chain_job_id, r.event, r.segmentIndex, r.nonce, r.to, r.provider, r.amountAtomic, r.amountAtomic ? formatTusd8(r.amountAtomic, { unit: false }) : "", r.txHash, r.block, new Date(r.at).toISOString()]),
+      ),
+    ];
+    reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", `attachment; filename="cuewright-receipts-${job.id}.csv"`);
+    return lines.join("\n") + "\n";
+  });
+}
+
+export async function queueFunding(ctx: Ctx, jobId: string, ownerSignature: Hex, tokenSignature: Hex) {
+  await ctx.sql.begin(async (tx) => {
+    const updated = await tx`update jobs set status = 'FUNDING_PENDING', funding_mode = 'gasless', version = version + 1
+      where id = ${jobId} and status in ('QUOTED', 'SIGNING') returning id`;
+    if (!updated.length) throw new AppError("STATE_CONFLICT", "This job is already funded or funding.");
+    await tx`insert into outbox (kind, semantic_key, payload) values ('job.fund', ${`job.fund:${jobId}`}, ${tx.json({ jobId, ownerSignature, tokenSignature })})`;
+    await tx`insert into job_events (job_id, type, actor, message) values (${jobId}, 'job.funding', 'owner', 'Funding submitted. Cuewright''s relayer pays the gas.')`;
+  });
+}
