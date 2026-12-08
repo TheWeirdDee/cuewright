@@ -1,0 +1,55 @@
+# Planning and private material (never published)
+Cuewright-PRD-improved.md
+*PRD*.md
+/private/
+*.private.*
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.keystore
+keystores/
+secrets/
+
+# Dependencies and builds
+node_modules/
+.pnpm-store/
+dist/
+.next/
+out/
+*.tsbuildinfo
+coverage/
+.turbo/
+.vercel/
+
+# Contracts
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+contracts/broadcast/**/dry-run/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Media, models and video (never committed)
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.bin
+models/
+.data/
+tmp/
+
+# Test output
+playwright-report/
+test-results/
+
+# OS
+.DS_Store
+Thumbs.db
