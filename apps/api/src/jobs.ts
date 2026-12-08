@@ -140,7 +140,8 @@ export async function createJob(ctx: Ctx, input: CreateJobInput) {
       ),
     ),
   );
-  const providerTree = new LayeredMerkleTree(providers.map((p) => providerLeafHash(providerLeaf(p))));
+  const leaves = providers.map((p) => providerLeaf(p));
+  const providerTree = new LayeredMerkleTree(leaves.map((l) => providerLeafHash(l)));
 
   const now = Math.floor(Date.now() / 1000);
   const deadline = now + input.deadlineMinutes * 60;
@@ -166,12 +167,13 @@ export async function createJob(ctx: Ctx, input: CreateJobInput) {
     const [job] = await tx<{ id: string }[]>`
       insert into jobs (workspace_id, owner_user_id, media_id, demo_session_id, title, language, quality_profile, chain_id, settlement_address,
         chain_job_id, owner_wallet, agent_wallet, verifier_wallet, cap_atomic, max_segment_atomic, max_attempts, assignment_ttl_sec,
-        deadline_at, session_expiry_at, manifest_root, provider_root, policy_hash, policy_json, provider_ids, funding_nonce, mandate_json, status)
+        deadline_at, session_expiry_at, manifest_root, provider_root, policy_hash, policy_json, provider_ids, provider_leaves, funding_nonce, mandate_json, status)
       values (${input.workspaceId}, ${input.userId}, ${media.id}, ${input.demoSessionId ?? null}, ${media.file_name}, ${input.language}, ${input.profile},
         ${ctx.cfg.AEVUM_CHAIN_ID}, ${ctx.cfg.SETTLEMENT_ADDRESS.toLowerCase()}, ${chainJobId}, ${mandate.owner.toLowerCase()},
         ${mandate.agent.toLowerCase()}, ${mandate.verifier.toLowerCase()}, ${input.capAtomic.toString()}, ${mandate.maxSegment.toString()}, 4,
         ${input.assignmentTtlSec}, ${new Date(deadline * 1000)}, ${new Date(Number(mandate.sessionExpiry) * 1000)}, ${manifestTree.root},
-        ${providerTree.root}, ${policyHash}, ${tx.json(policy)}, ${input.providerIds}, ${mandate.fundingNonce},
+        ${providerTree.root}, ${policyHash}, ${tx.json(policy)}, ${providers.map((p) => p.id)},
+        ${tx.json(providers.map((p, i) => ({ providerId: p.id, leaf: leaves[i] })))}, ${mandate.fundingNonce},
         ${tx.json(serializeMandate(mandate))}, 'QUOTED')
       returning id`;
     for (const s of segs) {

@@ -11,14 +11,15 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "viem": "2.58.10",
-    "@cuewright/shared": "workspace:*",
     "@cuewright/aevum": "workspace:*",
-    "@cuewright/db": "workspace:*",
-    "@cuewright/captions": "workspace:*",
     "@cuewright/agent": "workspace:*",
+    "@cuewright/captions": "workspace:*",
+    "@cuewright/db": "workspace:*",
     "@cuewright/settlement": "workspace:*",
-    "tsx": "4.23.15"
+    "@cuewright/shared": "workspace:*",
+    "viem": "2.58.10",
+    "tsx": "4.23.15",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "typescript": "5.9.3",

@@ -14,7 +14,8 @@
   "dependencies": {
     "viem": "2.58.10",
     "@cuewright/shared": "workspace:*",
-    "@cuewright/aevum": "workspace:*"
+    "@cuewright/aevum": "workspace:*",
+    "@cuewright/db": "workspace:*"
   },
   "devDependencies": {
     "typescript": "5.9.3",

@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
+import type { Readable } from "node:stream";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { getAddress, type Hex } from "viem";
 import { csvRow } from "@cuewright/captions";
-import { AppError, formatTusd8, parseAtomic, sha256Hex, uuid } from "@cuewright/shared";
+import { AppError, formatTusd8, parseAtomic, uuid } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
 import { requireUser, requireWorkspace } from "../auth.ts";
 import { createJob, deserializeMandate, fundingIntent, verifyFundingSignatures } from "../jobs.ts";
@@ -86,13 +88,27 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     const fileName = String(req.headers["x-file-name"] ?? "").slice(0, 200);
     if (!fileName || /[\\/]/.test(fileName)) throw new AppError("BAD_REQUEST", "A file name is required.");
     if (req.headers["x-rights-ack"] !== "true") throw new AppError("VALIDATION_FAILED", "Confirm you have permission to process this recording.");
-    const body = req.body as Buffer;
-    if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError("BAD_REQUEST", "The file is empty.");
+    const body = req.body as Readable | undefined;
+    if (!body || typeof (body as Readable).pipe !== "function") throw new AppError("UNSUPPORTED_MEDIA", "Send the file as raw bytes.");
     const mediaId = uuid();
-    await ctx.storage.put(`media/${mediaId}/original`, body);
+    const hash = createHash("sha256");
+    body.on("data", (c: Buffer) => hash.update(c));
+    let size: number;
+    try {
+      size = await ctx.storage.putStream(`media/${mediaId}/original`, body, ctx.cfg.MAX_UPLOAD_BYTES);
+    } catch (e) {
+      await ctx.storage.remove(`media/${mediaId}`);
+      if (e instanceof Error && e.message === "PAYLOAD_TOO_LARGE") throw new AppError("PAYLOAD_TOO_LARGE", "This file is too large.");
+      throw e;
+    }
+    if (size === 0) {
+      await ctx.storage.remove(`media/${mediaId}`);
+      throw new AppError("BAD_REQUEST", "The file is empty.");
+    }
+    const digest = hash.digest("hex");
     await ctx.sql.begin(async (tx) => {
       await tx`insert into media (id, workspace_id, owner_user_id, file_name, object_key, sha256, size_bytes, mime, rights_ack_at, status, retention_at)
-        values (${mediaId}, ${p.workspaceId}, ${p.userId}, ${fileName}, ${`media/${mediaId}/original`}, ${sha256Hex(body)}, ${body.length},
+        values (${mediaId}, ${p.workspaceId}, ${p.userId}, ${fileName}, ${`media/${mediaId}/original`}, ${digest}, ${size},
           ${String(req.headers["content-type"] ?? "application/octet-stream")}, now(), 'VERIFYING', now() + interval '7 days')`;
       await tx`insert into outbox (kind, semantic_key, payload) values ('media.process', ${`media.process:${mediaId}`}, ${tx.json({ mediaId })})`;
     });

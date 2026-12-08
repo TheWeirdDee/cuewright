@@ -58,7 +58,8 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
   });
 
   // Uploads stream the raw bytes straight to private storage.
-  app.addContentTypeParser(["application/octet-stream", "audio/*", "video/*"], (_req, payload, done) => done(null, payload));
+  app.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
+  app.addContentTypeParser(/^(audio|video)\/[a-z0-9.+-]+$/i, (_req, payload, done) => done(null, payload));
 
   const windows = new Map<string, { count: number; resetAt: number }>();
   setInterval(() => {

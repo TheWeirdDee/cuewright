@@ -83,6 +83,9 @@ importers:
       viem:
         specifier: 2.58.10
         version: 2.58.10(typescript@5.9.3)(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.11
@@ -160,6 +163,9 @@ importers:
       viem:
         specifier: 2.58.10
         version: 2.58.10(typescript@5.9.3)(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.11
@@ -277,6 +283,9 @@ importers:
       '@cuewright/aevum':
         specifier: workspace:*
         version: link:../aevum
+      '@cuewright/db':
+        specifier: workspace:*
+        version: link:../db
       '@cuewright/shared':
         specifier: workspace:*
         version: link:../shared

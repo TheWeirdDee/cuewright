@@ -86,7 +86,7 @@ export class ChainWriter {
       const again = await tx<IntentRow[]>`select * from tx_intents where semantic_key = ${input.semanticKey}`;
       if (again[0]) return again[0];
       const pending = BigInt(await this.client.getTransactionCount({ address: this.account.address, blockTag: "pending" }));
-      const [{ max }] = await tx<{ max: bigint | null }[]>`select max(chain_nonce) as max from tx_intents where signer = ${signer} and chain_nonce is not null and status not in ('REVERTED') `;
+      const max = (await tx<{ max: bigint | null }[]>`select max(chain_nonce) as max from tx_intents where signer = ${signer} and chain_nonce is not null`)[0]?.max ?? null;
       const nonce = max !== null && max + 1n > pending ? max + 1n : pending;
       const gasPrice = this.opts.gasPrice ?? (await this.client.getGasPrice());
       const raw = await this.account.signTransaction({
@@ -109,6 +109,16 @@ export class ChainWriter {
     });
     if (intent.status === "SIGNED") await this.broadcast(intent);
     return (await this.get(input.semanticKey))!;
+  }
+
+  /**
+   * Forget a preflight-only revert so the same semantic action can be tried again later (for example an
+   * expiry attempted a few seconds before the chain clock passed the deadline). Only rows that were never
+   * signed are removed, so no broadcast transaction can be lost or duplicated.
+   */
+  async forgetPreflightRevert(semanticKey: string): Promise<boolean> {
+    const rows = await this.sql`delete from tx_intents where semantic_key = ${semanticKey} and status = 'REVERTED' and chain_nonce is null and signed_raw is null returning id`;
+    return rows.length > 0;
   }
 
   async get(semanticKey: string): Promise<IntentRow | undefined> {
