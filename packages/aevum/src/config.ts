@@ -1,0 +1,27 @@
+import { defineChain, getAddress } from "viem";
+
+/** Verified by read-only probes (see `make doctor`): chain 44005, tUSD8 6 decimals, EIP-712 version "2". */
+export const AEVUM_CHAIN_ID = 44005;
+export const AEVUM_RPC_URL = "https://rpc-test.qday.info";
+export const AEVUM_EXPLORER_URL = "https://explorer-test.qday.info";
+export const TUSD8_ADDRESS = getAddress("0x456569838f1d43009A91ebA4263147Afd7233483");
+export const TUSD8_DOMAIN_SEPARATOR = "0x7838e6c46f8f9874236c9747d9896552a03d22c7c3e701b198879de2cb658022" as const;
+export const TUSD8_EIP712 = { name: "tUSD8", version: "2" } as const;
+/** Canonical ERC-4337 v0.7 EntryPoint; code present on Aevum (deployed by the standard CREATE2 deployer). */
+export const ENTRYPOINT_V07 = getAddress("0x0000000071727De22E5E9d8BAf0edAc6f37da032");
+export const MAX_LOG_RANGE = 1000n;
+
+export function aevumChain(rpcUrl: string = AEVUM_RPC_URL) {
+  return defineChain({
+    id: AEVUM_CHAIN_ID,
+    name: "Aevum Testnet",
+    nativeCurrency: { name: "tQDAY", symbol: "tQDAY", decimals: 18 },
+    rpcUrls: { default: { http: [rpcUrl] } },
+    blockExplorers: { default: { name: "Aevum Blockscout", url: AEVUM_EXPLORER_URL } },
+    contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
+    testnet: true,
+  });
+}
+
+export const explorerTx = (hash: string, base: string = AEVUM_EXPLORER_URL) => `${base}/tx/${hash}`;
+export const explorerAddress = (addr: string, base: string = AEVUM_EXPLORER_URL) => `${base}/address/${addr}`;
