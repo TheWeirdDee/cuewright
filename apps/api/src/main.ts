@@ -46,8 +46,12 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
     },
     trustProxy: cfg.APP_ENV === "hosted",
     bodyLimit: 1_048_576,
+    disableRequestLogging: true,
     genReqId: () => `req_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
   });
+
+  // Database bigints (nonces, block numbers) serialise as decimal strings.
+  app.setReplySerializer((payload) => JSON.stringify(payload, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
   await app.register(cookie);
   await app.register(cors, {

@@ -26,7 +26,7 @@ interface JobRow {
   assignment_ttl_sec: number;
   deadline_at: Date;
   session_expiry_at: Date;
-  stall_scenario: { providerSlug?: string; segmentIndex?: number; preferProviderSlug?: string } | null;
+  stall_scenario: { providerSlug?: string; afterPaid?: number; preferProviderSlug?: string } | null;
 }
 
 interface SegRow {
@@ -125,7 +125,9 @@ async function dispatch(o: Orch, job: JobRow) {
 
   const provs = await o.sql<
     { id: string; slug: string; display_name: string; active: boolean; paused: boolean; last_heartbeat_at: Date | null; capacity: number; languages: string[]; price_atomic_per_min: string; min_atomic: string; model_id: string; model_revision: string; load: number; completed: number; attempted: number }[]
-  >`select p.*, (select count(*)::int from assignments a where a.provider_id = p.id and a.state = any(${IN_FLIGHT})) as load,
+  >`select p.*, (select count(*)::int from assignments a where a.provider_id = p.id and a.state = any(${IN_FLIGHT}))
+        + (select count(*)::int from quote_requests q where q.provider_id = p.id and q.state in ('OPEN', 'SIGNED')
+            and not exists (select 1 from assignments a2 where a2.quote_request_id = q.id)) as load,
       (select count(*)::int from assignments a where a.provider_id = p.id and a.state = 'ACCEPTED') as completed,
       (select count(*)::int from assignments a where a.provider_id = p.id and a.state in ('ACCEPTED', 'EXPIRED', 'REJECTED', 'RELEASED')) as attempted
     from providers p where p.id = any(${job.provider_ids})`;
@@ -205,6 +207,7 @@ async function dispatch(o: Orch, job: JobRow) {
       on conflict do nothing returning id`;
     if (!ins.length) continue;
     free -= amount;
+    prov.load += 1; // this pass's own assignments count toward capacity
     await o.sql`update segments set state = 'ASSIGN_PENDING', updated_at = now() where id = ${seg.id}`;
   }
 }
@@ -271,10 +274,10 @@ async function recover(o: Orch, job: JobRow) {
   const nowSec = Math.floor(Date.now() / 1000);
   for (const a of rows) {
     const sc = job.stall_scenario;
-    if (sc && a.state === "CLAIMED" && !a.failure_code && a.attempts === 1 && sc.segmentIndex === a.idx && sc.providerSlug === a.provider_slug) {
+    if (sc && a.state === "CLAIMED" && !a.failure_code && a.attempts === 1 && sc.providerSlug === a.provider_slug && (await stallDue(o, job.id, a.provider_slug, sc.afterPaid ?? 1))) {
       // Controlled interruption of our own demo worker: its next heartbeat tells it to stop. Nothing else changes.
       await o.sql`update assignments set failure_code = 'DEMO_STALL_REQUESTED', updated_at = now() where id = ${a.id} and failure_code is null`;
-      await emit(o, job.id, "demo.interrupt", "Controlled interruption: a demo worker was stopped. Its assignment will expire on Aevum and the segment will be reassigned.", {
+      await emit(o, job.id, "demo.interrupt", `Controlled interruption: our demo worker was told to stop answering on ${rangeOf(a)}. Its assignment will expire on Aevum and the segment will be reassigned.`, {
         segmentIdx: a.idx,
         nonce: a.attempt_nonce,
         actor: "demo",
@@ -321,6 +324,14 @@ async function recover(o: Orch, job: JobRow) {
       if (intent.status === "REVERTED") await reconcileSegment(o, job, a.idx, a.id, intent.revert_reason);
     }
   }
+}
+
+/** The scenario interrupts once per job, after the provider has been paid the given number of times. */
+async function stallDue(o: Orch, jobId: string, slug: string, afterPaid: number): Promise<boolean> {
+  const [r] = await o.sql<{ paid: number; done: boolean }[]>`
+    select (select count(*)::int from assignments a join providers p on p.id = a.provider_id where a.job_id = ${jobId} and p.slug = ${slug} and a.state = 'ACCEPTED') as paid,
+      exists(select 1 from assignments a where a.job_id = ${jobId} and a.failure_code = 'DEMO_STALL_REQUESTED') as done`;
+  return !!r && !r.done && r.paid >= afterPaid;
 }
 
 /** A reverted expiry means chain state differs from ours: adopt the chain's view. */

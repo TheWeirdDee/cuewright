@@ -90,9 +90,10 @@ export function registerDemoRoutes(app: FastifyInstance, ctx: Ctx) {
       deadlineMinutes: 30,
       demoSessionId: s.id,
     });
-    // Recovery scenario: the first provider's worker is told to stop on segment 1 (a controlled interruption of our own worker).
+    // Recovery scenario: after Worker A has been paid for one segment, it is told to stop answering on the next segment
+    // it starts (a controlled interruption of our own worker). Everything after that is the normal recovery path.
     if (body.scenario === "recovery") {
-      await ctx.sql`update jobs set stall_scenario = ${ctx.sql.json({ providerSlug: "cuewright-a", segmentIndex: 1, preferProviderSlug: "cuewright-a" })} where id = ${plan.id}`;
+      await ctx.sql`update jobs set stall_scenario = ${ctx.sql.json({ providerSlug: "cuewright-a", afterPaid: 1, preferProviderSlug: "cuewright-a" })} where id = ${plan.id}`;
     }
     const [job] = await ctx.sql<{ mandate_json: Record<string, unknown>; title: string }[]>`select mandate_json, title from jobs where id = ${plan.id}`;
     const mandate = deserializeMandate(job!.mandate_json);

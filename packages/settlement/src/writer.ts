@@ -132,9 +132,12 @@ export class ChainWriter {
       await this.sql`update tx_intents set status = 'BROADCAST', attempts = attempts + 1, updated_at = now() where id = ${intent.id} and status in ('SIGNED', 'UNKNOWN')`;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // "already known" / "nonce too low" mean the identical bytes or the nonce are already on the network:
-      // resolve by hash during reconcile; never re-sign.
-      await this.sql`update tx_intents set status = 'UNKNOWN', attempts = attempts + 1, last_error = ${msg.slice(0, 500)}, updated_at = now() where id = ${intent.id}`;
+      // "already known": these exact bytes are in the pool, which is a successful broadcast.
+      // "nonce too low" and other errors: the outcome is unknown; resolve by hash during reconcile, never re-sign.
+      const known = /already known|already imported|known transaction/i.test(msg);
+      await this.sql`update tx_intents set status = ${known ? "BROADCAST" : "UNKNOWN"}, attempts = attempts + 1,
+          last_error = ${known ? null : msg.slice(0, 500)}, updated_at = now()
+        where id = ${intent.id} and status in ('SIGNED', 'BROADCAST', 'UNKNOWN')`;
     }
   }
 
@@ -148,7 +151,8 @@ export class ChainWriter {
     for (const row of rows) {
       const receipt = await this.client.getTransactionReceipt({ hash: row.tx_hash as Hex }).catch(() => null);
       if (!receipt) {
-        if (row.status === "SIGNED" || row.status === "UNKNOWN" || row.attempts < 20) await this.broadcast(row);
+        const ageMs = Date.now() - new Date((row as IntentRow & { updated_at?: Date }).updated_at ?? 0).getTime();
+        if (row.status === "SIGNED" || row.status === "UNKNOWN" || (ageMs > 30_000 && row.attempts < 20)) await this.broadcast(row);
         continue;
       }
       const depth = head - receipt.blockNumber;
@@ -165,7 +169,7 @@ export class ChainWriter {
           continue;
         }
         await this.sql`update tx_intents set status = 'CONFIRMED', block_number = ${receipt.blockNumber.toString()}, block_hash = ${receipt.blockHash},
-          gas_used = ${receipt.gasUsed.toString()}, updated_at = now() where id = ${row.id}`;
+          gas_used = ${receipt.gasUsed.toString()}, last_error = null, updated_at = now() where id = ${row.id}`;
         await onFinal?.({ ...row, status: "CONFIRMED", block_number: receipt.blockNumber }, receipt);
       } else if (row.status !== "INCLUDED") {
         await this.sql`update tx_intents set status = 'INCLUDED', block_number = ${receipt.blockNumber.toString()}, block_hash = ${receipt.blockHash}, updated_at = now() where id = ${row.id}`;
