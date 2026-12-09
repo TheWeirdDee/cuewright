@@ -509,7 +509,7 @@ function ResultsPanel({ job, cuesUrl, finished, views }: { job: JobSnapshot; cue
         </ul>
       )}
       {pending.length && ["EXPIRED", "CANCELLED"].includes(job.status) ? (
-        <p className="text-small text-hold mt-3">Missing: section {pending.map((v) => v.segment.index + 1).join(", ")}. Nothing was paid for them.</p>
+        <p className="text-small text-hold mt-3">{pending.length === 1 ? "Missing: section " : "Missing: sections "}{pending.map((v) => v.segment.index + 1).join(", ")}. Nothing was paid for {pending.length === 1 ? "it" : "them"}.</p>
       ) : null}
     </section>
   );
