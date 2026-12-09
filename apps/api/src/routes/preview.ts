@@ -22,6 +22,9 @@ import { Facilitator, NETWORK, X402_VERSION, b64json, exactRequirements, type Pa
 
 const MAX_TIMEOUT_SEC = 300;
 const CHALLENGE_TTL_MIN = 30;
+const PREVIEW_MODEL = "Systran/faster-whisper-base";
+/** Previews share the core's CPU with the API, so only this many transcribe at once, apart from caption jobs. */
+const PREVIEW_MAX_CONCURRENT = 1;
 
 const createBody = z.object({
   sampleId: z.string().min(1).max(100),
@@ -79,6 +82,7 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export function registerPreviewRoutes(app: FastifyInstance, ctx: Ctx, facilitator: Facilitator | null) {
   const cfg = ctx.cfg;
+  let inflight = 0;
   const resourceUrl = (id: string) => `${cfg.APP_URL.replace(/\/$/, "")}/v1/preview/orders/${id}/resource`;
   const facilitatorUrl = (cfg.X402_FACILITATOR_URL ?? `http://127.0.0.1:${cfg.API_PORT}/v1/x402/facilitator`).replace(/\/$/, "");
 
@@ -143,30 +147,50 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: Ctx, facilitato
     const sample = (await loadSamples(ctx)).find((s) => s.id === body.sampleId);
     if (!sample) throw new AppError("NOT_FOUND", "No such sample.");
     if (body.startMs >= sample.durationMs) throw new AppError("VALIDATION_FAILED", "Start is past the end of the recording.");
-    const [cnt] = await ctx.sql<{ n: number }[]>`select count(*)::int as n from preview_orders where created_at > now() - interval '24 hours'`;
-    const n = cnt?.n ?? 0;
-    if (n >= cfg.PREVIEW_DAILY_LIMIT) throw new AppError("RATE_LIMITED", "The daily preview allowance is used up. Try again tomorrow.");
+    // Reserve a transcriber slot before anything async, so the capacity and daily checks below see every
+    // request in flight (single-instance core; see README "Known constraints").
+    if (inflight >= PREVIEW_MAX_CONCURRENT) throw new AppError("PROVIDER_UNAVAILABLE", "The preview transcriber is busy. Nothing was charged; try again in a few seconds.");
+    inflight++;
+    let created: OrderRow;
+    try {
+      const [cnt] = await ctx.sql<{ n: number }[]>`select count(*)::int as n from preview_orders where created_at > now() - interval '24 hours'`;
+      if ((cnt?.n ?? 0) + inflight > cfg.PREVIEW_DAILY_LIMIT) throw new AppError("RATE_LIMITED", "The daily preview allowance is used up. Try again tomorrow.");
 
-    const durationMs = Math.min(body.durationMs, sample.durationMs - body.startMs);
-    const requestDigest = sha256(canonicalJson({ sampleId: sample.id, sampleSha256: sample.sha256, startMs: body.startMs, durationMs, model: "Systran/faster-whisper-base" }));
-    const result = await runPreview(ctx, join(cfg.SAMPLES_DIR, "prepared", sample.id, "normalized.wav"), body.startMs, durationMs);
-    const doc = {
-      kind: "cuewright.caption-preview.v1",
-      sample: { id: sample.id, title: sample.title, license: sample.license, attribution: sample.attribution, sourceUrl: sample.sourceUrl },
-      requestDigest,
-      ...result,
-    };
-    const bytes = canonicalJson(doc);
-    const id = crypto.randomUUID();
-    const key = `preview/${id}.json`;
-    await ctx.storage.put(key, bytes);
-    const [o] = await ctx.sql<OrderRow[]>`
-      insert into preview_orders (id, buyer_ref, sample_id, request_digest, price_atomic, pay_to, network, asset, challenge_expires_at, preview_object_key, preview_sha256)
-      values (${id}, ${"x402"}, ${sample.id}, ${requestDigest}, ${cfg.PREVIEW_PRICE_ATOMIC.toString()}, ${payTo.toLowerCase()}, ${NETWORK}, ${TUSD8_ADDRESS.toLowerCase()},
-              now() + make_interval(mins => ${CHALLENGE_TTL_MIN}), ${key}, ${sha256(bytes)})
-      returning *`;
+      const durationMs = Math.min(body.durationMs, sample.durationMs - body.startMs);
+      const requestDigest = sha256(canonicalJson({ sampleId: sample.id, sampleSha256: sample.sha256, startMs: body.startMs, durationMs, model: PREVIEW_MODEL }));
+      const id = crypto.randomUUID();
+      // The same sample, range and model always give the same preview: reuse the stored one instead of running the model again.
+      const [cached] = await ctx.sql<{ preview_object_key: string; preview_sha256: string }[]>`
+        select preview_object_key, preview_sha256 from preview_orders where request_digest = ${requestDigest} order by created_at desc limit 1`;
+      let key: string;
+      let digest: string;
+      if (cached && (await ctx.storage.get(cached.preview_object_key).then(() => true, () => false))) {
+        key = cached.preview_object_key;
+        digest = cached.preview_sha256;
+      } else {
+        const result = await runPreview(ctx, join(cfg.SAMPLES_DIR, "prepared", sample.id, "normalized.wav"), body.startMs, durationMs);
+        const doc = {
+          kind: "cuewright.caption-preview.v1",
+          sample: { id: sample.id, title: sample.title, license: sample.license, attribution: sample.attribution, sourceUrl: sample.sourceUrl },
+          requestDigest,
+          ...result,
+        };
+        const bytes = canonicalJson(doc);
+        key = `preview/${id}.json`;
+        await ctx.storage.put(key, bytes);
+        digest = sha256(bytes);
+      }
+      const [o] = await ctx.sql<OrderRow[]>`
+        insert into preview_orders (id, buyer_ref, sample_id, request_digest, price_atomic, pay_to, network, asset, challenge_expires_at, preview_object_key, preview_sha256)
+        values (${id}, ${"x402"}, ${sample.id}, ${requestDigest}, ${cfg.PREVIEW_PRICE_ATOMIC.toString()}, ${payTo.toLowerCase()}, ${NETWORK}, ${TUSD8_ADDRESS.toLowerCase()},
+                now() + make_interval(mins => ${CHALLENGE_TTL_MIN}), ${key}, ${digest})
+        returning *`;
+      created = o!;
+    } finally {
+      inflight--;
+    }
     reply.code(201);
-    return { data: view(o!) };
+    return { data: view(created) };
   });
 
   app.get("/v1/preview/orders/:id", async (req) => {
