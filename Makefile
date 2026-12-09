@@ -7,7 +7,7 @@ TSX := pnpm --filter @cuewright/scripts exec tsx
 # builds of make do not forward the calling shell's environment, so these are exported explicitly.
 export RUN_ID JOB_ID CUEWRIGHT_URL CUEWRIGHT_API_KEY BUY SAMPLE TEST_BUYER_KEYSTORE BUNDLER_KEYSTORE KEYSTORE_PASSWORD_FILE SALT SITE CHROME BUDGET HEADFUL OWNER_ACTIONS AEVUM_RPC_URL SETTLEMENT_ADDRESS FROM_BLOCK TO_BLOCK DEPLOYMENT_FILE PYTHON_BIN FORGE
 
-.PHONY: help doctor install test test-contracts test-node typecheck judge-verify e2e-wallet x402-preview aa-session mcp mcp-smoke web
+.PHONY: help doctor install test test-contracts test-node typecheck judge-verify e2e-wallet e2e-agent-key x402-preview aa-session mcp mcp-smoke web
 
 help:
 	@echo "make doctor                    check toolchain and Aevum Testnet endpoints"
@@ -17,6 +17,10 @@ help:
 	@echo "make judge-verify RUN_ID=... CUEWRIGHT_URL=<site>   re-check a published run from chain data"
 	@echo "make judge-verify JOB_ID=0x... SETTLEMENT_ADDRESS=0x... FROM_BLOCK=n   chain-only check"
 	@echo "make e2e-wallet SITE=<site>    buy subtitles through the browser with an injected EIP-6963 wallet (test-buyer key)"
+	@echo "make e2e-agent-key SITE=<site> agent key lifecycle: create, read, draft, refused to fund, revoke"
+	@echo "make x402-preview SITE=<site>  buy a caption preview over x402 and check replay and misuse"
+	@echo "make aa-session SITE=<site>    smart account + session key funds and runs a job, then is revoked"
+	@echo "make mcp-smoke SITE=<site>     drive the MCP server as an MCP client"
 
 doctor:
 	@$(TSX) doctor.ts
@@ -41,6 +45,9 @@ judge-verify:
 
 e2e-wallet:
 	@$(TSX) e2e/wallet-flow.ts
+
+e2e-agent-key:
+	@$(TSX) e2e/agent-key.ts
 
 x402-preview:
 	@$(TSX) x402/preview-buy.ts

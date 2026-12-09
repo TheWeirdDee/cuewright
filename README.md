@@ -217,6 +217,7 @@ Each script uses its own role keystore (`<ROLE>_KEYSTORE` + `KEYSTORE_PASSWORD_F
 | Command | What it proves |
 |---|---|
 | `make e2e-wallet SITE=…` | A real browser (Chrome via puppeteer) with an injected EIP-6963 wallet: SIWE sign-in, EIP-712 mandate, EIP-3009 funding, job to COMPLETE. `OWNER_ACTIONS=1` revokes the agent mid-job, then cancels and checks the refund. |
+| `make e2e-agent-key SITE=…` | The owner creates a scoped agent key; the agent reads jobs and drafts one (gets `approveUrl`, nothing funded); funding and key minting are refused; after revocation the key is refused on its next request. |
 | `make x402-preview SITE=…` | Real HTTP 402 → sign → settle → retrieve; wrong recipient refused; same payment repeated returns the same preview with no second charge; payment can't be reused on another order. |
 | `make aa-session SITE=…` | Creates a ScopedAccount, grants a session key, drafts a job owned by the account, refuses an out-of-scope UserOp, funds the job with one session UserOp through the EntryPoint, runs it, revokes the key and shows the same key refused. |
 | `make mcp-smoke SITE=… [CUEWRIGHT_API_KEY=…] [BUY=1]` | Drives the MCP server as an MCP client over stdio and prints each tool's output; `BUY=1` buys a preview through the tools twice and pays once. |
