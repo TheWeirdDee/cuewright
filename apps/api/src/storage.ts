@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
-import type { Readable } from "node:stream";
+import { Transform, type Readable } from "node:stream";
 
 /**
  * Private object storage on a non-public volume. Objects are reachable only through short-lived,
@@ -29,15 +29,24 @@ export class PrivateStorage {
     await writeFile(p, data);
   }
 
-  async putStream(key: string, body: Readable, maxBytes: number): Promise<number> {
+  /**
+   * Write a stream to an object. Counting, the size limit and the optional per-chunk callback (used for hashing)
+   * all run inside the same pipeline as the file write, so every chunk reaches both. A listener attached to the
+   * source before the write starts would switch it to flowing mode and drop the chunks emitted in between.
+   */
+  async putStream(key: string, body: Readable, maxBytes: number, onChunk?: (chunk: Buffer) => void): Promise<number> {
     const p = this.path(key);
     await mkdir(dirname(p), { recursive: true });
     let size = 0;
-    body.on("data", (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > maxBytes) body.destroy(new Error("PAYLOAD_TOO_LARGE"));
+    const meter = new Transform({
+      transform(chunk: Buffer, _enc, cb) {
+        size += chunk.length;
+        if (size > maxBytes) return cb(new Error("PAYLOAD_TOO_LARGE"));
+        onChunk?.(chunk);
+        cb(null, chunk);
+      },
     });
-    await pipeline(body, createWriteStream(p));
+    await pipeline(body, meter, createWriteStream(p));
     return size;
   }
 

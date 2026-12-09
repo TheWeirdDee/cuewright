@@ -105,10 +105,9 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!body || typeof (body as Readable).pipe !== "function") throw new AppError("UNSUPPORTED_MEDIA", "Send the file as raw bytes.");
     const mediaId = uuid();
     const hash = createHash("sha256");
-    body.on("data", (c: Buffer) => hash.update(c));
     let size: number;
     try {
-      size = await ctx.storage.putStream(`media/${mediaId}/original`, body, ctx.cfg.MAX_UPLOAD_BYTES);
+      size = await ctx.storage.putStream(`media/${mediaId}/original`, body, ctx.cfg.MAX_UPLOAD_BYTES, (c) => hash.update(c));
     } catch (e) {
       await ctx.storage.remove(`media/${mediaId}`);
       if (e instanceof Error && e.message === "PAYLOAD_TOO_LARGE") throw new AppError("PAYLOAD_TOO_LARGE", "This file is too large.");
