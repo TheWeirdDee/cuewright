@@ -9,6 +9,9 @@
 //      OWNER_ACTIONS=1 to revoke the agent and cancel mid-job instead of waiting for completion,
 //      REVIEW=1 to choose "I approve each section": reject the first section shown, check that a stale or repeated
 //      decision is refused, approve every other version (including the replacement), then download the SRT.
+//      UPLOAD=<path> uploads that recording instead of importing the licensed sample.
+//      DELETE_CHECK=1 after completion collects every signed link and download, deletes the recording and its
+//      subtitles from the job page, and checks that each link and file is gone while the receipts remain.
 import puppeteer, { type Page } from "puppeteer-core";
 import { createPublicClient, createWalletClient, hexToString, http, isHex, type Hex } from "viem";
 import { AEVUM_CHAIN_ID, AEVUM_RPC_URL, aevumChain, explorerTx } from "@cuewright/aevum";
@@ -20,6 +23,8 @@ const BUDGET = process.env.BUDGET || "0.12";
 /** OWNER_ACTIONS=1: after the first payment, revoke the agent and cancel from the job page (needs tQDAY for gas). */
 const OWNER_ACTIONS = process.env.OWNER_ACTIONS === "1";
 const REVIEW = process.env.REVIEW === "1";
+const UPLOAD = process.env.UPLOAD || "";
+const DELETE_CHECK = process.env.DELETE_CHECK === "1";
 const chain = aevumChain(process.env.AEVUM_RPC_URL || AEVUM_RPC_URL);
 const account = loadRoleAccount("test-buyer");
 const rpc = createPublicClient({ chain, transport: http() });
@@ -88,6 +93,67 @@ async function clickText(page: Page, text: string, timeout = 60_000) {
   await page.locator(`::-p-text(${text})`).setTimeout(timeout).click();
 }
 
+/** Collect every way to reach the recording and its text, delete from the job page, then try each again. */
+async function deletionCheck(page: Page, jobId: string) {
+  const get = (url: string) =>
+    page.evaluate(async (u) => {
+      const r = await fetch(u, { credentials: "include" });
+      const t = await r.text();
+      return { status: r.status, bytes: t.length, body: t.slice(0, 300) };
+    }, url);
+  const snap = JSON.parse(await page.evaluate(async (id) => JSON.stringify(await (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json()), jobId)) as {
+    data: { mediaId: string; receipts: unknown[] };
+  };
+  const mediaId = snap.data.mediaId;
+  const receiptsBefore = snap.data.receipts.length;
+  const audio = JSON.parse((await get(`/v1/media/${mediaId}/audio-url`)).body) as { data: { url: string } };
+  const arts = JSON.parse(
+    await page.evaluate(async (id) => JSON.stringify(await (await fetch(`/v1/jobs/${id}/artifacts`, { credentials: "include" })).json()), jobId),
+  ) as { data: { type: string; download: { url: string } }[] };
+  const targets: [string, string][] = [
+    ["signed link to the recording", audio.data.url],
+    ...arts.data.map((a) => [`signed link to ${a.type}`, a.download.url] as [string, string]),
+    ["SRT download", `/v1/jobs/${jobId}/artifacts/SRT/download`],
+    ["VTT download", `/v1/jobs/${jobId}/artifacts/VTT/download`],
+    ["waveform", `/v1/jobs/${jobId}/waveform`],
+    ["recording details", `/v1/media/${mediaId}`],
+  ];
+  for (const [name, url] of targets) {
+    const r = await get(url);
+    log(`before: ${name} → ${r.status} (${r.bytes} bytes)`);
+    if (r.status !== 200) process.exitCode = 1;
+  }
+  const cuesBefore = JSON.parse((await get(`/v1/jobs/${jobId}/cues`)).body) as { data: { original: unknown } };
+  log(`before: subtitle text on the job page → ${cuesBefore.data.original ? "present" : "missing"}`);
+
+  log("owner: Delete recording and subtitles (job page)");
+  await page.reload({ waitUntil: "networkidle2" });
+  await page.locator("button::-p-text(Delete recording and subtitles)").setTimeout(30_000).click();
+  await page.locator("button::-p-text(Yes, delete everything)").setTimeout(10_000).click();
+  await page.locator("::-p-text(Links handed out earlier no longer work.)").setTimeout(60_000).wait();
+
+  for (const [name, url] of targets) {
+    const r = await get(url);
+    const gone = r.status === 404 || r.status === 403;
+    log(`after:  ${name} → ${r.status} ${gone ? "gone" : "STILL AVAILABLE"}`);
+    if (!gone) process.exitCode = 1;
+  }
+  const cuesAfter = JSON.parse((await get(`/v1/jobs/${jobId}/cues`)).body) as { data: { original: unknown; revision: unknown } };
+  log(`after:  subtitle text on the job page → ${cuesAfter.data.original || cuesAfter.data.revision ? "STILL PRESENT" : "gone"}`);
+  if (cuesAfter.data.original || cuesAfter.data.revision) process.exitCode = 1;
+  const after = JSON.parse(await page.evaluate(async (id) => JSON.stringify(await (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json()), jobId)) as {
+    data: { title: string; receipts: unknown[] };
+  };
+  log(`after:  job title "${after.data.title}", on-chain receipts ${after.data.receipts.length} of ${receiptsBefore} still listed`);
+  if (after.data.receipts.length !== receiptsBefore) process.exitCode = 1;
+  const again = await page.evaluate(async (id) => {
+    const me = await (await fetch("/v1/me", { credentials: "include" })).json();
+    const r = await fetch(`/v1/jobs/${id}/data`, { method: "DELETE", credentials: "include", headers: { "x-csrf-token": me.data.csrfToken } });
+    return { status: r.status, body: await r.json() };
+  }, jobId);
+  log(`check: deleting again → ${again.status} alreadyDeleted=${again.body?.data?.alreadyDeleted}`);
+}
+
 async function main() {
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: process.env.HEADFUL ? false : true, args: ["--window-size=1280,900"] });
   try {
@@ -110,8 +176,15 @@ async function main() {
     await page.locator("::-p-text(1. Choose audio)").setTimeout(90_000).wait();
     log("signed in with the wallet (SIWE)");
 
-    await page.locator("button.well.card-hover").setTimeout(30_000).click();
-    log("imported the licensed sample; waiting for it to be prepared");
+    if (UPLOAD) {
+      await page.locator("::-p-text(I have permission to process this recording.)").setTimeout(30_000).click();
+      const input = await page.waitForSelector('input[type="file"]:not([disabled])', { timeout: 15_000 });
+      await (input as unknown as { uploadFile(p: string): Promise<void> }).uploadFile(UPLOAD);
+      log(`uploaded ${UPLOAD.split(/[\/]/).pop()}; waiting for it to be prepared`);
+    } else {
+      await page.locator("button.well.card-hover").setTimeout(30_000).click();
+      log("imported the licensed sample; waiting for it to be prepared");
+    }
     await page.locator("::-p-text(Workers who may transcribe it)").setTimeout(240_000).wait();
     if (REVIEW) {
       await clickText(page, "I approve each section");
@@ -200,6 +273,7 @@ async function main() {
         log(`refunded ${d.accounting?.refunded ?? "-"} atomic`);
         log(`wallet requests signed: ${signed.join("; ")}`);
         if (d.status !== (OWNER_ACTIONS ? "CANCELLED" : "COMPLETE")) process.exitCode = 1;
+        if (DELETE_CHECK && d.status === "COMPLETE") await deletionCheck(page, jobId);
         if (REVIEW && d.status === "COMPLETE") {
           const snap = (await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId)) as {
             data: { attempts: { segmentIndex: number; nonce: string; state: string; provider: { name: string }; settleTx: string | null }[]; receipts: { event: string; segmentIndex: number | null; nonce: string | null }[] };
