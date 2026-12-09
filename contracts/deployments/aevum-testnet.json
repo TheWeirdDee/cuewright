@@ -1,0 +1,30 @@
+{
+  "network": "QDay Aevum Testnet",
+  "chainId": 44005,
+  "explorer": "https://explorer-test.qday.info",
+  "sourceCommit": "68e6f4f",
+  "compiler": { "solc": "0.8.28", "evmVersion": "shanghai", "foundry": "1.10.1" },
+  "deployer": "0x4dE7421f591Df188f37A807A60e088F8f1687724",
+  "token": { "symbol": "tUSD8", "address": "0x456569838f1d43009A91ebA4263147Afd7233483", "decimals": 6 },
+  "contracts": {
+    "ProviderRegistry": {
+      "address": "0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714",
+      "tx": "0xfb58729c3198ab12dba15298d64d55ca65fd38049b80d5cf119bb791cb083c3d",
+      "block": 5270710,
+      "verified": "blockscout"
+    },
+    "JobSettlement": {
+      "address": "0x89B73619781bcf965C932fee7EFd8454aF271bB7",
+      "tx": "0x4128c2fb8ceb79e44d70dab71c551a3c8fb649f4ec0f83dd7a99ec2e5aeb4be3",
+      "block": 5270714,
+      "constructorArgs": { "token": "0x456569838f1d43009A91ebA4263147Afd7233483", "registry": "0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714" },
+      "verified": "blockscout"
+    }
+  },
+  "roles": {
+    "agent": "0x521A9dd57CEb9f2591cd593b8CC0A59a75d2EDC3",
+    "verifier": "0x4eBD1409FFcf029dF8dbc8b30C7B475AF14996Ad",
+    "relayer": "0xe07315530B921796F368842DFA6d207E6D2b4cCD",
+    "demoPool": "0xB191e4b4645754E7B5eeD41aF5f876F2E8b30095"
+  }
+}
