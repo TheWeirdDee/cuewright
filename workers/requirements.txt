@@ -1,0 +1,6 @@
+faster-whisper==1.2.1
+eth-account==0.14.0
+eth-abi==6.0.0
+eth-utils==6.0.0
+av==19.0.1
+numpy==2.5.3

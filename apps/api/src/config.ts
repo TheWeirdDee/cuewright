@@ -33,6 +33,8 @@ export const configSchema = z.object({
   DEMO_ASSIGNMENT_TTL_SEC: z.coerce.number().int().min(20).max(300).default(45),
   MAX_UPLOAD_BYTES: z.coerce.number().int().default(524_288_000),
   CONFIRMATION_DEPTH: z.coerce.number().int().min(0).default(2),
+  DEMO_POOL_ADDRESS: addr.optional(),
+  RELAYER_ADDRESS: addr.optional(),
   X402_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(false),
   PREVIEW_PROVIDER_ADDRESS: addr.optional(),
   PREVIEW_PRICE_ATOMIC: z.coerce.bigint().default(10_000n),

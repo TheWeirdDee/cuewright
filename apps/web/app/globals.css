@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+/* Cuewright tokens (PRD §0.4). One accent per screen; colour always pairs with a word and a glyph. */
+@theme {
+  --color-canvas: #ffffff;
+  --color-surface: #f6f6f4;
+  --color-line: #e4e4e0;
+  --color-ink: #0e0f11;
+  --color-ink-2: #55585f;
+  --color-ink-3: #80838a;
+  --color-copper: #b4572a;
+  --color-paid: #0f7b4b;
+  --color-hold: #a15c00;
+  --color-fail: #b3261e;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-control: 8px;
+  --radius-panel: 12px;
+
+  --text-display: 64px;
+  --text-display--line-height: 68px;
+  --text-display--letter-spacing: -0.035em;
+  --text-display--font-weight: 600;
+  --text-h1: 40px;
+  --text-h1--line-height: 44px;
+  --text-h1--letter-spacing: -0.025em;
+  --text-h1--font-weight: 600;
+  --text-h2: 24px;
+  --text-h2--line-height: 30px;
+  --text-h2--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 26px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-mono: 13px;
+  --text-mono--line-height: 20px;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-size: 16px;
+    line-height: 26px;
+  }
+  :focus-visible {
+    outline: 1px solid var(--color-copper);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  a {
+    color: inherit;
+  }
+  ::selection {
+    background: #f1dfd5;
+  }
+}
+
+@layer components {
+  .link {
+    color: var(--color-copper);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    transition: opacity 160ms ease-out;
+  }
+  .link:hover {
+    opacity: 0.8;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: var(--radius-control);
+    font-size: 15px;
+    font-weight: 500;
+    transition: background-color 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #2a2c31;
+  }
+  .btn-secondary {
+    border: 1px solid var(--color-line);
+    background: #fff;
+    color: var(--color-ink);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-ink-3);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .panel {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: #fff;
+  }
+  .well {
+    background: var(--color-surface);
+    border-radius: var(--radius-panel);
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .eyebrow {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-ink-2);
+  }
+}
+
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes fill-in {
+  from {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

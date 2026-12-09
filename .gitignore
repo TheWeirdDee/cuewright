@@ -56,3 +56,6 @@ Thumbs.db
 
 # Foundry broadcast logs (local fork rehearsals and raw deploy logs; the deployment manifest is the public record)
 contracts/broadcast/
+
+# Written by `next dev` for coding agents; tooling output, not part of the product
+apps/web/AGENTS.md

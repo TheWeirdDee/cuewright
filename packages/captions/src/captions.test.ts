@@ -54,3 +54,12 @@ describe("csv", () => {
     expect(csvField(12n)).toBe("12");
   });
 });
+
+describe("length breaks", () => {
+  it("splits a long sentence at its last clause boundary instead of orphaning the final word", () => {
+    const text = "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel.".split(" ");
+    const words = text.map((t, i) => ({ startMs: i * 300, endMs: i * 300 + 250, text: t, segment: 0 }));
+    const cues = buildCues(words);
+    expect(cues.map((c) => c.text.replace(/\n/g, " "))).toEqual(["Mr. Quilter is the apostle of the middle classes,", "and we are glad to welcome his gospel."]);
+  });
+});

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { getAddress, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { erc20Abi } from "@cuewright/aevum";
 import { AppError, formatTusd8, randomBytes32 } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
 import { createSession, ensureWorkspace, requireUser } from "../auth.ts";
@@ -43,6 +44,32 @@ export function registerDemoRoutes(app: FastifyInstance, ctx: Ctx) {
     const { csrf } = await createSession(ctx, reply, user!.id);
     reply.code(201);
     return { data: { sessionId: session!.id, wallet: getAddress(wallet), status: "FUNDING", capAtomic: ctx.cfg.DEMO_MAX_CAP_ATOMIC.toString(), csrf } };
+  });
+
+  /** Live readiness of everything a demo run needs, read from the chain and the database, never assumed. */
+  app.get("/v1/demo/status", async () => {
+    const { active } = (await ctx.sql<{ active: number }[]>`
+      select count(*)::int as active from demo_sessions where status in ('CREATED', 'FUNDING', 'READY', 'RUNNING') and expires_at > now()`)[0]!;
+    const workers = await ctx.sql<{ slug: string; display_name: string; last_heartbeat_at: Date | null; paused: boolean }[]>`
+      select slug, display_name, last_heartbeat_at, paused from providers where slug in ('cuewright-a', 'cuewright-b') and active order by slug`;
+    const [cp] = await ctx.sql<{ block_number: bigint; updated_at: Date }[]>`select block_number, updated_at from checkpoints where name = 'indexer'`;
+    const head = await ctx.chain.getBlockNumber().catch(() => null);
+    const pool = ctx.cfg.DEMO_POOL_ADDRESS ? getAddress(ctx.cfg.DEMO_POOL_ADDRESS) : null;
+    const relayer = ctx.cfg.RELAYER_ADDRESS ? getAddress(ctx.cfg.RELAYER_ADDRESS) : null;
+    const poolBalance = pool
+      ? ((await ctx.chain.readContract({ address: getAddress(ctx.cfg.TUSD8_ADDRESS), abi: erc20Abi, functionName: "balanceOf", args: [pool] }).catch(() => null)) as bigint | null)
+      : null;
+    const relayerGas = relayer ? await ctx.chain.getBalance({ address: relayer }).catch(() => null) : null;
+    const fresh = (d: Date | null) => !!d && Date.now() - new Date(d).getTime() < 30_000;
+    const checks = {
+      pool: { ok: poolBalance !== null && poolBalance >= ctx.cfg.DEMO_MAX_CAP_ATOMIC, balanceAtomic: poolBalance?.toString() ?? null },
+      relayer: { ok: relayerGas !== null && relayerGas > 10n ** 15n, gasWei: relayerGas?.toString() ?? null },
+      workers: workers.map((w) => ({ slug: w.slug, name: w.display_name, ok: fresh(w.last_heartbeat_at) && !w.paused, lastHeartbeatAt: w.last_heartbeat_at })),
+      indexer: { ok: !!cp && head !== null && head - cp.block_number < 30n, lagBlocks: cp && head !== null ? Number(head - cp.block_number) : null },
+      capacity: { ok: active < ctx.cfg.DEMO_MAX_CONCURRENT, active, max: ctx.cfg.DEMO_MAX_CONCURRENT },
+    };
+    const ready = ctx.cfg.DEMO_ENABLED && checks.pool.ok && checks.relayer.ok && workers.length === 2 && checks.workers.every((w) => w.ok) && checks.indexer.ok && checks.capacity.ok;
+    return { data: { ready, enabled: ctx.cfg.DEMO_ENABLED, assignmentTtlSec: ctx.cfg.DEMO_ASSIGNMENT_TTL_SEC, capAtomic: ctx.cfg.DEMO_MAX_CAP_ATOMIC.toString(), checks } };
   });
 
   app.get("/v1/demo/session", async (req) => {
@@ -121,12 +148,16 @@ export function registerDemoRoutes(app: FastifyInstance, ctx: Ctx) {
     const u = requireUser(req);
     const s = await demoSessionFor(ctx, u.userId);
     const jobId = (req.params as { id: string }).id;
+    const { segmentIndex } = z.object({ segmentIndex: z.number().int().min(0).optional() }).strict().parse(req.body ?? {});
     const rows = await ctx.sql<{ id: string; idx: number; attempt_nonce: bigint }[]>`
       update assignments a set failure_code = 'DEMO_STALL_REQUESTED', updated_at = now()
       from jobs j, segments s, providers p
       where a.job_id = j.id and s.id = a.segment_id and p.id = a.provider_id and j.id = ${jobId} and j.demo_session_id = ${s.id}
         and p.slug in ('cuewright-a', 'cuewright-b') and a.state in ('ACTIVE', 'CLAIMED') and a.failure_code is null
-        and a.id = (select a2.id from assignments a2 where a2.job_id = j.id and a2.state in ('ACTIVE', 'CLAIMED') order by a2.created_at limit 1)
+        and a.id = (select a2.id from assignments a2 join segments s2 on s2.id = a2.segment_id
+                    where a2.job_id = j.id and a2.state in ('ACTIVE', 'CLAIMED') and a2.failure_code is null
+                      ${segmentIndex !== undefined ? ctx.sql`and s2.idx = ${segmentIndex}` : ctx.sql``}
+                    order by a2.created_at limit 1)
       returning a.id, s.idx, a.attempt_nonce`;
     const hit = rows[0];
     if (!hit) throw new AppError("STATE_CONFLICT", "No demo worker is holding a segment right now.");

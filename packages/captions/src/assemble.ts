@@ -57,17 +57,35 @@ export function buildCues(words: (Word & { segment: number })[]): Cue[] {
   const cues: Cue[] = [];
   const maxChars = CUE_RULES.maxLineChars * CUE_RULES.maxLines;
   let cur: (Word & { segment: number })[] = [];
-  const flush = () => {
-    if (!cur.length) return;
-    const text = wrap(cur.map((w) => w.text).join(" "));
+  const emit = (ws: (Word & { segment: number })[]) => {
+    const text = wrap(ws.map((w) => w.text).join(" "));
     cues.push({
       index: cues.length + 1,
-      startMs: cur[0]!.startMs,
-      endMs: Math.max(cur[cur.length - 1]!.endMs, cur[0]!.startMs + 1),
+      startMs: ws[0]!.startMs,
+      endMs: Math.max(ws[ws.length - 1]!.endMs, ws[0]!.startMs + 1),
       text,
-      segments: [...new Set(cur.map((w) => w.segment))],
+      segments: [...new Set(ws.map((w) => w.segment))],
     });
+  };
+  const flush = () => {
+    if (cur.length) emit(cur);
     cur = [];
+  };
+  /**
+   * A length break splits at the last clause boundary (",;:") in the second half of the cue when there is one,
+   * carrying the words after it into the next cue, so a long sentence never leaves a one-word orphan cue.
+   */
+  const breakForLength = () => {
+    let at = -1;
+    for (let i = cur.length - 2; i >= Math.floor(cur.length / 2); i--) {
+      if (/[,;:]["')\]]?$/.test(cur[i]!.text)) {
+        at = i;
+        break;
+      }
+    }
+    if (at < 0) return flush();
+    emit(cur.slice(0, at + 1));
+    cur = cur.slice(at + 1);
   };
   for (const w of words) {
     if (cur.length) {
@@ -76,7 +94,8 @@ export function buildCues(words: (Word & { segment: number })[]): Cue[] {
       const tooLong = nextLen > maxChars || w.endMs - cur[0]!.startMs > CUE_RULES.maxMs;
       const gap = w.startMs - prev.endMs > CUE_RULES.gapBreakMs;
       const sentence = SENTENCE_END.test(prev.text) && prev.endMs - cur[0]!.startMs >= CUE_RULES.minMs;
-      if (tooLong || gap || sentence) flush();
+      if (gap || sentence) flush();
+      else if (tooLong) breakForLength();
     }
     cur.push(w);
   }

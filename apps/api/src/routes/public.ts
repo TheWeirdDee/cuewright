@@ -85,8 +85,33 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
     const snapshot = await jobSnapshot(ctx, String(r.job_id));
     if (!snapshot) throw new AppError("NOT_FOUND", "That run doesn't exist.");
     const { job_id: _omit, id: _id, ...pub } = r;
+    const events = await ctx.sql`select seq, type, segment_idx, attempt_nonce, actor, message, tx_hash, created_at from job_events
+      where job_id = ${String(r.job_id)} order by seq`;
     // The snapshot carries no workspace, user or object-storage identifiers; artifacts are listed by digest only.
-    return { data: { run: pub, job: snapshot } };
+    return { data: { run: pub, job: snapshot, events } };
+  });
+
+  app.get("/v1/evidence/:runId/waveform", async (req) => {
+    const [m] = await ctx.sql<{ waveform_key: string | null }[]>`
+      select m.waveform_key from evidence_runs e join jobs j on j.id = e.job_id join media m on m.id = j.media_id
+      where e.public_id = ${(req.params as { runId: string }).runId} and e.published and m.source_id is not null`;
+    if (!m?.waveform_key) throw new AppError("NOT_FOUND", "No waveform for this run.");
+    return { data: JSON.parse((await ctx.storage.get(m.waveform_key)).toString("utf8")) };
+  });
+
+  // Subtitles of a published run (demo runs use sourced, openly licensed recordings only).
+  app.get("/v1/evidence/:runId/files/:type", async (req, reply) => {
+    const { runId, type } = req.params as { runId: string; type: string };
+    const t = type.toUpperCase();
+    if (!["SRT", "VTT", "TXT"].includes(t)) throw new AppError("NOT_FOUND", "File not found.");
+    const [a] = await ctx.sql<{ object_key: string; sha256: string }[]>`
+      select a.object_key, a.sha256 from evidence_runs e join jobs j on j.id = e.job_id join media m on m.id = j.media_id join artifacts a on a.job_id = j.id
+      where e.public_id = ${runId} and e.published and m.source_id is not null and a.type = ${t} and a.origin = 'original' order by a.version desc limit 1`;
+    if (!a) throw new AppError("NOT_FOUND", "File not found.");
+    const name = a.object_key.split("/").pop()!;
+    reply.header("content-type", CONTENT_TYPES[t.toLowerCase()]!).header("x-content-sha256", a.sha256).header("cache-control", "public, max-age=300");
+    if ((req.query as { download?: string }).download) reply.header("content-disposition", `attachment; filename="${name}"`);
+    return reply.send(ctx.storage.stream(a.object_key));
   });
 
   // Signed, short-lived object URLs. The signature binds key, scope and expiry.

@@ -1,4 +1,4 @@
-import { defineChain, getAddress } from "viem";
+import { defineChain, getAddress, type Chain } from "viem";
 
 /** Verified by read-only probes (see `make doctor`): chain 44005, tUSD8 6 decimals, EIP-712 version "2". */
 export const AEVUM_CHAIN_ID = 44005;
@@ -11,7 +11,7 @@ export const TUSD8_EIP712 = { name: "tUSD8", version: "2" } as const;
 export const ENTRYPOINT_V07 = getAddress("0x0000000071727De22E5E9d8BAf0edAc6f37da032");
 export const MAX_LOG_RANGE = 1000n;
 
-export function aevumChain(rpcUrl: string = AEVUM_RPC_URL) {
+export function aevumChain(rpcUrl: string = AEVUM_RPC_URL): Chain {
   return defineChain({
     id: AEVUM_CHAIN_ID,
     name: "Aevum Testnet",

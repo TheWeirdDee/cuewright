@@ -195,6 +195,13 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     return { data: await jobSnapshot(ctx, job.id) };
   });
 
+  app.get("/v1/jobs/:id/waveform", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const [m] = await ctx.sql<{ waveform_key: string | null }[]>`select m.waveform_key from jobs j join media m on m.id = j.media_id where j.id = ${job.id}`;
+    if (!m?.waveform_key) throw new AppError("NOT_FOUND", "No waveform for this recording.");
+    return { data: JSON.parse((await ctx.storage.get(m.waveform_key)).toString("utf8")) };
+  });
+
   app.get("/v1/jobs/:id/events", async (req) => {
     const { job } = await ownedJob(req, "jobs:read");
     const after = Number((req.query as { after?: string }).after ?? 0) || 0;
@@ -316,6 +323,20 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     return {
       data: rows.map((a) => ({ ...a, object_key: undefined, download: ctx.storage.sign(a.object_key, `ws:${p.workspaceId}`) })),
     };
+  });
+
+  // Direct, owner-authorised download of the newest artifact of a type (browser buttons use this).
+  app.get("/v1/jobs/:id/artifacts/:type/download", async (req, reply) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const type = (req.params as { type: string }).type.toUpperCase();
+    const [a] = await ctx.sql<{ object_key: string; sha256: string }[]>`
+      select object_key, sha256 from artifacts where job_id = ${job.id} and type = ${type} order by version desc limit 1`;
+    if (!a) throw new AppError("NOT_FOUND", "Subtitles appear once segments are accepted.");
+    const name = a.object_key.split("/").pop()!;
+    const ext = name.split(".").pop()!;
+    const types: Record<string, string> = { srt: "application/x-subrip; charset=utf-8", vtt: "text/vtt; charset=utf-8", txt: "text/plain; charset=utf-8", json: "application/json" };
+    reply.header("content-type", types[ext] ?? "application/octet-stream").header("content-disposition", `attachment; filename="${name}"`).header("x-content-sha256", a.sha256).header("cache-control", "private, no-store");
+    return reply.send(ctx.storage.stream(a.object_key));
   });
 
   app.get("/v1/jobs/:id/cues", async (req) => {
