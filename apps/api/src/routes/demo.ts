@@ -27,6 +27,11 @@ export function registerDemoRoutes(app: FastifyInstance, ctx: Ctx) {
     if (active >= ctx.cfg.DEMO_MAX_CONCURRENT) {
       throw new AppError("RATE_LIMITED", "Live demo capacity is in use. Open the latest finished run instead, or try again in a few minutes.");
     }
+    const { today } = (await ctx.sql<{ today: number }[]>`
+      select count(*)::int as today from demo_sessions where created_at > now() - interval '24 hours'`)[0]!;
+    if (today >= ctx.cfg.DEMO_DAILY_LIMIT) {
+      throw new AppError("RATE_LIMITED", "Today's live demo runs are used up. Open the latest finished run instead, or try again tomorrow.");
+    }
     const { mine } = (await ctx.sql<{ mine: number }[]>`
       select count(*)::int as mine from demo_sessions where client_fingerprint = ${fingerprint} and created_at > now() - interval '1 hour'`)[0]!;
     if (mine >= 3) throw new AppError("RATE_LIMITED", "You've started several demo runs recently. Open the latest finished run instead.");

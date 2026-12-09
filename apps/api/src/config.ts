@@ -30,6 +30,8 @@ export const configSchema = z.object({
   DEMO_MAX_CAP_ATOMIC: z.coerce.bigint().default(150_000n),
   DEMO_SESSION_TTL_SEC: z.coerce.number().int().default(1800),
   DEMO_MAX_CONCURRENT: z.coerce.number().int().default(3),
+  // Ceiling on demo runs started in any 24 hours, across all visitors, so the test-token pool can't be emptied.
+  DEMO_DAILY_LIMIT: z.coerce.number().int().min(0).default(24),
   DEMO_ASSIGNMENT_TTL_SEC: z.coerce.number().int().min(20).max(300).default(45),
   MAX_UPLOAD_BYTES: z.coerce.number().int().default(524_288_000),
   CONFIRMATION_DEPTH: z.coerce.number().int().min(0).default(2),

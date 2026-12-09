@@ -137,5 +137,5 @@ if (isMain) {
   };
   process.on("SIGINT", close);
   process.on("SIGTERM", close);
-  await app.listen({ port: cfg.API_PORT, host: cfg.APP_ENV === "hosted" ? "0.0.0.0" : "127.0.0.1" });
+  await app.listen({ port: cfg.API_PORT, host: cfg.APP_ENV === "hosted" ? "::" : "127.0.0.1" });
 }
