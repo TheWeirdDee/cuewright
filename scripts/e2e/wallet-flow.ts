@@ -25,6 +25,8 @@ const OWNER_ACTIONS = process.env.OWNER_ACTIONS === "1";
 const REVIEW = process.env.REVIEW === "1";
 const UPLOAD = process.env.UPLOAD || "";
 const DELETE_CHECK = process.env.DELETE_CHECK === "1";
+/** DELETE_ONLY=<jobId>: sign in and run only the deletion check on a job of the test buyer that has already closed. */
+const DELETE_ONLY = process.env.DELETE_ONLY || "";
 const chain = aevumChain(process.env.AEVUM_RPC_URL || AEVUM_RPC_URL);
 const account = loadRoleAccount("test-buyer");
 const rpc = createPublicClient({ chain, transport: http() });
@@ -99,7 +101,7 @@ async function deletionCheck(page: Page, jobId: string) {
     page.evaluate(async (u) => {
       const r = await fetch(u, { credentials: "include" });
       const t = await r.text();
-      return { status: r.status, bytes: t.length, body: t.slice(0, 300) };
+      return { status: r.status, bytes: t.length, body: t };
     }, url);
   const snap = JSON.parse(await page.evaluate(async (id) => JSON.stringify(await (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json()), jobId)) as {
     data: { mediaId: string; receipts: unknown[] };
@@ -116,8 +118,10 @@ async function deletionCheck(page: Page, jobId: string) {
     ["SRT download", `/v1/jobs/${jobId}/artifacts/SRT/download`],
     ["VTT download", `/v1/jobs/${jobId}/artifacts/VTT/download`],
     ["waveform", `/v1/jobs/${jobId}/waveform`],
-    ["recording details", `/v1/media/${mediaId}`],
   ];
+  const details = async () => JSON.parse((await get(`/v1/media/${mediaId}`)).body) as { data: { status: string; file_name: string } };
+  const d0 = await details();
+  log(`before: recording record → ${d0.data.status}, "${d0.data.file_name}"`);
   for (const [name, url] of targets) {
     const r = await get(url);
     log(`before: ${name} → ${r.status} (${r.bytes} bytes)`);
@@ -138,6 +142,10 @@ async function deletionCheck(page: Page, jobId: string) {
     log(`after:  ${name} → ${r.status} ${gone ? "gone" : "STILL AVAILABLE"}`);
     if (!gone) process.exitCode = 1;
   }
+  const d1 = await details();
+  const named = d1.data.file_name === d0.data.file_name;
+  log(`after:  recording record → ${d1.data.status}, ${named ? "ORIGINAL NAME STILL STORED" : `name replaced ("${d1.data.file_name}")`}`);
+  if (d1.data.status !== "DELETED" || named) process.exitCode = 1;
   const cuesAfter = JSON.parse((await get(`/v1/jobs/${jobId}/cues`)).body) as { data: { original: unknown; revision: unknown } };
   log(`after:  subtitle text on the job page → ${cuesAfter.data.original || cuesAfter.data.revision ? "STILL PRESENT" : "gone"}`);
   if (cuesAfter.data.original || cuesAfter.data.revision) process.exitCode = 1;
@@ -173,6 +181,12 @@ async function main() {
     await page.goto(`${SITE}/app/jobs/new`, { waitUntil: "networkidle2" });
     log("wallet picker: choosing Cuewright E2E Wallet");
     await clickText(page, "Cuewright E2E Wallet");
+    if (DELETE_ONLY) {
+      await page.locator("::-p-text(1. Choose audio)").setTimeout(90_000).wait();
+      await page.goto(`${SITE}/app/jobs/${DELETE_ONLY}`, { waitUntil: "networkidle2" });
+      await deletionCheck(page, DELETE_ONLY);
+      return;
+    }
     await page.locator("::-p-text(1. Choose audio)").setTimeout(90_000).wait();
     log("signed in with the wallet (SIWE)");
 
