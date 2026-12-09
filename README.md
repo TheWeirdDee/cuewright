@@ -1,1 +1,385 @@
-# cuewright
+# Cuewright
+
+**Pay-per-segment subtitles, bought by an agent inside limits the owner signs, settled on QDay Aevum Testnet.**
+
+An owner signs one mandate: a spending cap, a most-per-segment price, the workers the agent may hire, how many attempts a segment gets, and when the authority ends. Cuewright's agent splits the recording into segments, buys each segment from a registered worker at a signed quote, and pays only for results an independent verifier accepts. If a worker stalls, the agent reassigns the segment and the stalled worker is never paid for it. Whatever isn't spent comes back to the owner when the job closes. Every payment, refund and reassignment is an Aevum transaction anyone can check.
+
+- Live site: **https://cuewright-six.vercel.app** (Aevum Testnet, test tUSD8 only, no real funds)
+- Try it without a wallet: [/demo](https://cuewright-six.vercel.app/demo) runs a real job from a labelled, server-held test wallet
+- Check a run without trusting us: `make judge-verify RUN_ID=run_ea9d006d6402 CUEWRIGHT_URL=https://cuewright-six.vercel.app`
+
+| | |
+|---|---|
+| What's real | Real speech recognition (faster-whisper, pinned revisions) by two independently keyed workers; real tUSD8 transfers on Aevum; a verifier that re-transcribes with a different model; contracts verified on Blockscout. |
+| What's self-hosted | QDay publishes no bundler, paymaster, x402 facilitator or ERC-8004 registry for Aevum. Cuewright runs a **self-hosted ERC-4337** bundler key against the canonical v0.7 EntryPoint, a **self-hosted x402 facilitator**, and a **self-deployed ERC-8004 reference registry**. They are labelled that way everywhere. |
+| What's not here | Mainnet, real money, fiat, a platform fee. |
+
+---
+
+## Contents
+
+1. [How it works](#how-it-works)
+2. [Architecture](#architecture)
+3. [Deployed on Aevum Testnet](#deployed-on-aevum-testnet)
+4. [Agentic payment primitives](#agentic-payment-primitives)
+5. [Safety model](#safety-model)
+6. [Reproduce it](#reproduce-it)
+7. [API, SDK and MCP](#api-sdk-and-mcp)
+8. [Configuration](#configuration)
+9. [Evidence](#evidence)
+10. [Known constraints](#known-constraints)
+11. [Business model and roadmap](#business-model-and-roadmap)
+12. [Repository map](#repository-map)
+
+---
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Owner
+    participant Web as Web app
+    participant API as API + orchestrator (agent)
+    participant JS as JobSettlement (Aevum)
+    participant W as Workers A / B
+    participant V as Verifier
+
+    Owner->>Web: Upload or pick a recording, set a budget
+    Web->>API: Draft job (segments, quotes, Merkle roots)
+    API-->>Owner: EIP-712 JobMandate + tUSD8 ReceiveWithAuthorization
+    Owner->>API: Two signatures (no gas)
+    API->>JS: fundWithAuthorization (relayer pays gas)
+    JS-->>JS: cap escrowed, job Open
+    loop each segment
+        API->>W: Quote request
+        W-->>API: Signed quote (price, model, deadline)
+        API->>JS: assign(segment, worker, price) as agent
+        W->>API: Signed result (transcript + hashes)
+        V->>V: Re-transcribe with a second model, compare
+        V->>JS: Signed acceptance
+        API->>JS: settle: pay the worker's registered payout wallet
+    end
+    Note over API,JS: Stalled worker? The assignment expires on chain,<br/>the segment is reassigned, the stalled worker is never paid.
+    API->>JS: close: refund everything unspent to the owner
+    API->>API: ERC-8004 feedback per worker (accepted %)
+```
+
+What the owner can do at any moment, from the job page, with their own transaction: **revoke the agent** (JobSettlement stops accepting its assignments; the job pauses) or **cancel and refund** (open assignments are released and every unspent unit returns).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+      Web["Next.js web app<br/>apps/web"]
+      Wallet["Wallet (EIP-6963)<br/>MetaMask etc."]
+    end
+    subgraph Agents
+      SDK["@cuewright/sdk<br/>packages/sdk"]
+      MCP["MCP server<br/>apps/mcp"]
+    end
+    subgraph Core["Core service (Railway)"]
+      API["API (Fastify)<br/>apps/api"]
+      ORCH["Orchestrator: agent + relayer<br/>apps/orchestrator"]
+      IDX["Indexer<br/>apps/indexer"]
+      VER["Verifier (faster-whisper tiny)<br/>workers/verifier.py"]
+      FAC["Self-hosted x402 facilitator<br/>apps/api/src/x402"]
+      DB[("Postgres")]
+    end
+    subgraph Workers["Workers (Railway, separate keys)"]
+      WA["Worker A (faster-whisper base)"]
+      WB["Worker B (faster-whisper base)"]
+    end
+    subgraph Aevum["Aevum Testnet (44005)"]
+      JS["JobSettlement"]
+      PR["ProviderRegistry"]
+      T["tUSD8 (EIP-3009/2612)"]
+      EP["EntryPoint v0.7"]
+      SA["ScopedAccount + factory"]
+      ID["ERC-8004 Identity / Reputation"]
+    end
+    Bundler["Self-hosted bundler key<br/>scripts/aa"]
+
+    Web -- "/v1 (same origin)" --> API
+    Wallet -- "EIP-712 signatures, owner txs" --> Web
+    SDK --> API
+    MCP --> SDK
+    API --> DB
+    ORCH --> DB
+    IDX --> DB
+    ORCH -- "assign, settle, close, feedback" --> JS
+    ORCH --> ID
+    IDX -- "logs" --> JS
+    WA & WB -- "quotes, results (signed)" --> API
+    VER -- "acceptances (signed)" --> API
+    FAC -- "transferWithAuthorization" --> T
+    JS --> T
+    JS -. "payout wallets" .-> PR
+    Bundler -- "handleOps" --> EP --> SA --> JS
+```
+
+**Roles are separate keys**, each in its own encrypted keystore locally and its own secret on the host: deployer, relayer (pays gas for funding), agent (assigns and settles, can never withdraw), verifier (signs acceptances), two worker owners and two worker signers, the demo pool, the x402 facilitator, the preview provider, the bundler, and a test buyer. No key appears in the repo, logs or browser payloads.
+
+**Settlement rules live in the contract, not the server.** `JobSettlement` checks the owner's EIP-712 mandate (or ERC-1271 for smart accounts), the worker's signed quote against the provider Merkle root, the per-segment maximum, the attempt limit, the assignment deadline, the verifier's acceptance signature, and that payouts go only to the wallet bound in `ProviderRegistry`. The invariant `funded = paid + refunded + reserved` is fuzzed in `contracts/test/JobSettlement.invariant.t.sol`.
+
+**Async confirmations and retries.** Every chain write is a durable intent with a semantic key (`fund:<job>`, `assign:<job>:<seg>:<nonce>`, `feedback:<job>:<worker>`…), submitted once, confirmed at depth 2, retried with the same nonce on timeout, and reconciled from chain state after a restart. The indexer projects job state from contract reads, never from optimistic server state. API writes take an `Idempotency-Key`.
+
+---
+
+## Deployed on Aevum Testnet
+
+Chain 44005 · RPC `https://rpc-test.qday.info` · Explorer `https://explorer-test.qday.info` · Source of truth: [`contracts/deployments/aevum-testnet.json`](contracts/deployments/aevum-testnet.json)
+
+| Contract | Address | Notes |
+|---|---|---|
+| tUSD8 (official test token) | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) | 6 decimals; EIP-3009 and EIP-2612. Not ours. |
+| JobSettlement | [`0x89B73619781bcf965C932fee7EFd8454aF271bB7`](https://explorer-test.qday.info/address/0x89B73619781bcf965C932fee7EFd8454aF271bB7) | Escrow, assignments, settlement, revoke, cancel. Verified. |
+| ProviderRegistry | [`0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714`](https://explorer-test.qday.info/address/0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714) | Worker payout and result-signer bindings. Verified. |
+| EntryPoint v0.7 | [`0x0000000071727De22E5E9d8BAf0edAc6f37da032`](https://explorer-test.qday.info/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) | Canonical address, already on Aevum. Not ours. |
+| ScopedAccountFactory | [`0x2C81CC43c49fc8C150E82f015408b5bf4d019D68`](https://explorer-test.qday.info/address/0x2C81CC43c49fc8C150E82f015408b5bf4d019D68) | Self-hosted ERC-4337: deploys ScopedAccounts bound to tUSD8 and JobSettlement. Verified. |
+| ERC-8004 IdentityRegistry | [`0xD0Ec886B9C1B55577f9306647110C3b2fc371192`](https://explorer-test.qday.info/address/0xD0Ec886B9C1B55577f9306647110C3b2fc371192) | Self-deployed ERC-8004 reference registry (UUPS proxy, upstream `b9e466c`). Verified. |
+| ERC-8004 ReputationRegistry | [`0x2d039ce8f0c528118876780423Bb56FA43101c47`](https://explorer-test.qday.info/address/0x2d039ce8f0c528118876780423Bb56FA43101c47) | Self-deployed ERC-8004 reference registry. Verified. |
+
+| Role | Address |
+|---|---|
+| Agent | `0x521A9dd57CEb9f2591cd593b8CC0A59a75d2EDC3` (ERC-8004 agent #2) |
+| Verifier | `0x4eBD1409FFcf029dF8dbc8b30C7B475AF14996Ad` |
+| Relayer | `0xe07315530B921796F368842DFA6d207E6D2b4cCD` |
+| Worker A payout | `0xf91Ecf56687a1Ae5C258D01dC4205653C36FAe0C` (ERC-8004 agent #0) |
+| Worker B payout | `0x21e69eeEc46E4F3ae181311d573c5F535C06A293` (ERC-8004 agent #1) |
+| x402 facilitator | `0x4A673F4083457A418D28dC1ef6Fc0dE4A80d5c9C` |
+| Preview provider (x402 payTo) | `0x40276a8b82B4d1eD305e3cFF6044F85d8a650a97` |
+| Bundler | `0xcC3e2ffbC834A8322EBad6Aa1Cc1bC0393a8aa12` |
+| Demo pool | `0xB191e4b4645754E7B5eeD41aF5f876F2E8b30095` |
+
+---
+
+## Agentic payment primitives
+
+| Primitive | How Cuewright uses it | Where |
+|---|---|---|
+| **Signed spending mandate** | One EIP-712 `JobMandate` fixes owner, agent, verifier, cap, most-per-segment, attempts, approved-worker Merkle root, job deadline and authority expiry. The agent key can only act inside it; the contract enforces every field. | `contracts/src/JobSettlement.sol`, `packages/aevum/src/typedData.ts` |
+| **Pay per accepted unit** | Escrow is drawn one segment at a time, only against a verifier acceptance; a stalled assignment expires on chain and the segment is reassigned without paying twice. | `JobSettlement.assign/settle/expireAssignment`, `apps/orchestrator/src/dispatch.ts` |
+| **Gasless funding** | The owner signs a tUSD8 `ReceiveWithAuthorization` whose payee is the contract, so only JobSettlement can consume it; Cuewright's relayer pays gas. | `fundWithAuthorization`, `apps/orchestrator/src/funding.ts` |
+| **Smart account + scoped session key (ERC-4337 v0.7)** | `ScopedAccount`: the owner grants a session key that may only approve tUSD8 to JobSettlement within a lifetime limit and call `fundWithAllowance`/`revoke`/`cancel`, until it expires; anything else fails validation (`AA23`). One owner transaction revokes it for UserOps and ERC-1271 at once. Gas is prepaid by Cuewright's bundler into the EntryPoint deposit. | `contracts/src/account/`, `scripts/aa/session-job.ts` |
+| **x402 paid API** | A caption preview sold over x402 v2 (`exact`, tUSD8, `eip155:44005`). The preview is computed before the price is asked; the first valid payment is bound to the order, retries return the same result without a second charge, and a lost settlement is reconciled from the token's authorization state. | `apps/api/src/routes/preview.ts`, `apps/api/src/x402/facilitator.ts` |
+| **Agent identity and reputation (ERC-8004)** | Both workers and the agent hold ERC-8004 identities with registration files served by the API. After every job the agent writes one feedback entry per worker: accepted share of segments, pointing at a public outcome document whose keccak256 is committed on chain. | `contracts/src/vendor/erc8004/`, `apps/orchestrator/src/reputation.ts`, `apps/api/src/routes/identity.ts` |
+| **Least-privilege agent keys** | Owners hand agents API keys scoped to `jobs:read` or `jobs:draft`. A drafting agent gets back an `approveUrl`; it can never fund. | `apps/api/src/routes/keys.ts`, `/app/keys` |
+
+---
+
+## Safety model
+
+| Control | Enforced by |
+|---|---|
+| Spending cap, per-segment maximum, attempt limit, approved workers | The signed mandate, checked by JobSettlement on every assignment |
+| Authority expiry | `sessionExpiry` in the mandate (contract); session-key `validUntil` (EntryPoint, via validationData); agent-key `expires_at` (API) |
+| Instant revocation | Owner calls `JobSettlement.revoke` (agent can't assign again; job pauses) or `cancel` (refund now); `ScopedAccount.revokeSession`; `DELETE /v1/api-keys/:id` |
+| Approvals | Funding needs the owner's own signatures; agents and MCP tools can only draft. Workers are paid only on a verifier signature; the owner can reject a segment in review. |
+| Payout integrity | Payouts go to the wallet bound in ProviderRegistry by the worker's owner key, never to an address the server chooses |
+| No double payment | One live assignment per segment on chain; expiry and reassignment are contract transitions; x402 payloads are unique per order |
+| Privacy | Uploaded media stays in private storage behind short-lived signed URLs; only licensed samples are published; logs redact credentials, cookies and signatures |
+| Audit trail | Every event is in `job_events` with its transaction hash; `make judge-verify` rebuilds the accounting from chain logs alone |
+| Key isolation | One key per role, encrypted V3 keystores locally, platform secrets when hosted; the agent key can't withdraw |
+
+The demo wallet is server-held and labelled as such on every screen; demo jobs are capped (`DEMO_MAX_CAP_ATOMIC`) and limited per day (`DEMO_DAILY_LIMIT`).
+
+---
+
+## Reproduce it
+
+### Against the live site (no setup beyond Node)
+
+```bash
+git clone https://github.com/TheWeirdDee/cuewright && cd cuewright
+pnpm install --frozen-lockfile
+make doctor                                                    # toolchain + Aevum endpoints, read-only
+make judge-verify RUN_ID=run_ea9d006d6402 CUEWRIGHT_URL=https://cuewright-six.vercel.app
+```
+
+`judge-verify` asks the site only for the run's on-chain job id, then recomputes every payment, refund and the balance equation from Aevum logs, and flags anything on the evidence page the chain doesn't support. To skip the site entirely: `make judge-verify JOB_ID=0x… SETTLEMENT_ADDRESS=0x89B7…1bB7 FROM_BLOCK=5270714`.
+
+### In a browser
+
+1. Get test tQDAY and tUSD8 from the QDay faucet for your wallet, and add Aevum Testnet (chain 44005, RPC `https://rpc-test.qday.info`). The site offers to add it for you.
+2. Open the site, **Start a job**, pick the licensed sample or upload a short recording, set a budget, and approve: two signatures, no gas.
+3. Watch segments get quoted, assigned, verified and paid, each with an explorer link. Try **Revoke agent** or **Cancel and refund** on a running job.
+4. Open **/preview** to buy a 15-second caption preview over x402 with one signature.
+5. Open **/app/keys** to create an agent key, then point the MCP server at it.
+
+### Scripted flows against a live deployment (need test keys)
+
+Each script uses its own role keystore (`<ROLE>_KEYSTORE` + `KEYSTORE_PASSWORD_FILE`, or `<ROLE>_PRIVATE_KEY`) and spends test tokens only.
+
+| Command | What it proves |
+|---|---|
+| `make e2e-wallet SITE=…` | A real browser (Chrome via puppeteer) with an injected EIP-6963 wallet: SIWE sign-in, EIP-712 mandate, EIP-3009 funding, job to COMPLETE. `OWNER_ACTIONS=1` revokes the agent mid-job, then cancels and checks the refund. |
+| `make x402-preview SITE=…` | Real HTTP 402 → sign → settle → retrieve; wrong recipient refused; same payment repeated returns the same preview with no second charge; payment can't be reused on another order. |
+| `make aa-session SITE=…` | Creates a ScopedAccount, grants a session key, drafts a job owned by the account, refuses an out-of-scope UserOp, funds the job with one session UserOp through the EntryPoint, runs it, revokes the key and shows the same key refused. |
+| `make mcp-smoke SITE=… [CUEWRIGHT_API_KEY=…] [BUY=1]` | Drives the MCP server as an MCP client over stdio and prints each tool's output; `BUY=1` buys a preview through the tools twice and pays once. |
+| `make test` | 62 Foundry tests (including a fuzzed balance invariant and 12 ScopedAccount tests) and the Node test suites. |
+
+### Run the whole stack locally
+
+Prerequisites: Node ≥ 22.12 with pnpm 11, Python 3.11+ (faster-whisper), Postgres 16, Foundry 1.x.
+
+```bash
+make install
+python scripts/keys/generate.py                # fresh role keystores outside the repo (prints addresses only)
+# fund deployer, relayer, agent, verifier, worker signers with tQDAY; the demo pool and your wallet with tUSD8
+cd contracts && forge script script/Deploy.s.sol --rpc-url $AEVUM_RPC_URL --keystore <deployer.json> --password-file <file> --broadcast --legacy && cd ..
+cp .env.example <private path>/cuewright.env   # fill in addresses from contracts/deployments, secrets, keystore paths
+pnpm --filter @cuewright/scripts exec tsx db/migrate.ts
+pnpm --filter @cuewright/scripts exec tsx ops/prepare-samples.ts
+pnpm --filter @cuewright/scripts exec tsx ops/providers.ts           # register both workers on chain and in the DB
+pnpm --filter @cuewright/scripts exec tsx ops/erc8004-register.ts    # optional: ERC-8004 identities
+# then start: apps/api, apps/orchestrator, apps/indexer (node --import tsx src/main.ts),
+# workers (python -m cuewright_workers.provider / .verifier), and the web app (make web)
+```
+
+The hosted build runs the same processes from [`deploy/Dockerfile`](deploy/Dockerfile) and [`deploy/start.sh`](deploy/start.sh): one `core` service (API, orchestrator, indexer, verifier, facilitator) and one service per worker, each with its own keys.
+
+---
+
+## API, SDK and MCP
+
+Full reference with copyable commands: [/docs](https://cuewright-six.vercel.app/docs). A few calls:
+
+```bash
+CW=https://cuewright-six.vercel.app
+curl -s $CW/v1/network                                   # chain, token, contracts, facilitator
+curl -s $CW/v1/providers                                 # workers, prices, ERC-8004 ids, on-chain reputation
+curl -s $CW/v1/evidence/latest                           # a whole run with its transactions
+curl -s $CW/v1/identity/agent/registration.json          # ERC-8004 registration file
+
+# agent key with jobs:draft (create it on /app/keys)
+curl -s -X POST $CW/v1/samples/librispeech-1272-128104/import -H "authorization: Bearer $KEY"
+curl -s -X POST $CW/v1/jobs -H "authorization: Bearer $KEY" -H "idempotency-key: $(openssl rand -hex 16)" \
+  -H "content-type: application/json" -d '{"mediaId":"…","capAtomic":"120000","providerIds":["…"]}'
+# → { "jobId": "…", "approveUrl": "https://…/app/jobs/…/approve", … }  nothing is funded until the owner signs
+
+# x402
+curl -s -X POST $CW/v1/preview/orders -H "content-type: application/json" -d '{"sampleId":"librispeech-1272-128104"}'
+curl -si $CW/v1/preview/orders/<id>/resource             # 402, PAYMENT-REQUIRED: base64 x402 v2 terms
+```
+
+Errors are `{ "error": { "code", "message", "retryable" } }` with stable codes (`BUDGET_EXCEEDED`, `QUOTE_EXPIRED`, `STATE_CONFLICT`, `RATE_LIMITED`…) and an `x-request-id` header; 429 and 503 carry `Retry-After`.
+
+**SDK** ([`packages/sdk`](packages/sdk)): `CuewrightClient` with retries on 429/503, `draftJob`, `waitForJob`, `receipts`, and `buyPreview`, which pays an x402 challenge only if it matches a policy you pass (networks, assets, per-request ceiling).
+
+**MCP** ([`apps/mcp`](apps/mcp)): stdio server with tools `cuewright_network`, `cuewright_providers`, `cuewright_samples`, `cuewright_latest_evidence`, `cuewright_evidence`, `cuewright_list_jobs`, `cuewright_get_job`, `cuewright_job_events`, `cuewright_receipts`, `cuewright_draft_job`, `cuewright_preview_quote`, and `cuewright_buy_preview` (only when given a test wallet; spends at most `CUEWRIGHT_PREVIEW_BUDGET_ATOMIC` per process). It holds no owner key.
+
+```json
+{ "mcpServers": { "cuewright": { "command": "npx", "args": ["tsx", "<repo>/apps/mcp/src/main.ts"],
+  "env": { "CUEWRIGHT_URL": "https://cuewright-six.vercel.app", "CUEWRIGHT_API_KEY": "cw_…" } } } }
+```
+
+---
+
+## Configuration
+
+Every service validates its environment at start and refuses to run on a missing or inconsistent value; chain id and token are pinned to Aevum Testnet and tUSD8. Template: [`.env.example`](.env.example). Secrets are never committed.
+
+**Shared**
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres connection string |
+| `STORAGE_DIR` | yes | Private object storage root (uploads, segments, artifacts) |
+| `AEVUM_RPC_URL` / `AEVUM_CHAIN_ID` / `AEVUM_EXPLORER_URL` | defaults | Aevum Testnet only (44005) |
+| `SETTLEMENT_ADDRESS`, `PROVIDER_REGISTRY_ADDRESS`, `DEPLOY_BLOCK`, `DEPLOY_COMMIT` | yes | From `contracts/deployments/aevum-testnet.json` |
+| `CONFIRMATION_DEPTH` | default 2 | Blocks before a write counts as final |
+| `ENCRYPTION_KEY` | yes | 64 hex chars; encrypts stored provider secrets |
+
+**API** (`apps/api/src/config.ts`)
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `APP_URL`, `ALLOWED_ORIGINS` | yes | Public site origin (SIWE domain, CORS, resource URLs) |
+| `SESSION_SECRET`, `API_KEY_PEPPER` | yes | ≥32 random bytes each; API keys are stored as HMACs |
+| `AGENT_ADDRESS`, `VERIFIER_ADDRESS`, `RELAYER_ADDRESS`, `DEMO_POOL_ADDRESS` | yes / optional | Public role addresses |
+| `SAMPLES_DIR`, `MAX_UPLOAD_BYTES` | yes / default 500 MB | Licensed samples; upload limit |
+| `DEMO_ENABLED`, `DEMO_MAX_CAP_ATOMIC`, `DEMO_DAILY_LIMIT`, `DEMO_MAX_CONCURRENT`, `DEMO_SESSION_TTL_SEC`, `DEMO_ASSIGNMENT_TTL_SEC` | defaults | Demo wallet limits |
+| `CUEWRIGHT_AGENT_ERC8004_ID` | optional | The agent's ERC-8004 id, for its registration file |
+| `X402_ENABLED`, `PREVIEW_PROVIDER_ADDRESS`, `PREVIEW_PRICE_ATOMIC`, `PREVIEW_DAILY_LIMIT` | optional | Paid preview: on/off, payTo, price (default 0.01 tUSD8), daily ceiling |
+| `X402_FACILITATOR_PRIVATE_KEY` | secret | Facilitator role key; it pays settlement gas. Unset → no facilitator routes |
+| `X402_FACILITATOR_URL` | optional | Use another x402 v2 facilitator instead of the built-in one |
+| `PYTHON_BIN`, `WORKERS_DIR` | defaults | For the preview transcriber |
+
+**Orchestrator** (`apps/orchestrator/src/config.ts`): `RELAYER_PRIVATE_KEY`, `AGENT_PRIVATE_KEY`, `DEMO_POOL_PRIVATE_KEY` (secrets, or `<ROLE>_KEYSTORE` + `KEYSTORE_PASSWORD_FILE` locally), `QUOTE_TTL_SEC` (60), `ASSIGN_MARGIN_SEC` (25), `TICK_MS`, `RECONCILE_MS`, `APP_URL` (for ERC-8004 feedback URIs).
+
+**Workers** (`workers/`): `CUEWRIGHT_API_URL`, `PROVIDER_API_KEY`, `PROVIDER_ROLE` + `<ROLE>_PRIVATE_KEY`, `PRICE_ATOMIC_PER_MIN`, `MIN_ATOMIC`, `ASR_MODEL` (base), `ASR_THREADS`. Verifier: `VERIFIER_API_KEY`, `VERIFIER_PRIVATE_KEY`, `VERIFIER_MODEL` (tiny), `VERIFIER_ACCEPT_WER` (0.35), `VERIFIER_REJECT_WER` (0.75).
+
+**Web**: `API_ORIGIN` (where `/v1` is proxied), `NEXT_PUBLIC_AEVUM_RPC_URL`, `NEXT_PUBLIC_EXPLORER_URL`.
+
+**Scripts**: `SITE`, `<ROLE>_KEYSTORE`, `KEYSTORE_PASSWORD_FILE`, `BUDGET`, `HEADFUL`, `OWNER_ACTIONS`, `SALT`, `CUEWRIGHT_API_KEY`, `BUY`.
+
+---
+
+## Evidence
+
+All on Aevum Testnet, all reproducible with the scripts above. Published runs, including the ones that went wrong, are on [/evidence](https://cuewright-six.vercel.app/evidence).
+
+| What | Result | Transactions |
+|---|---|---|
+| Hosted recovery run `run_ea9d006d6402` | 5/5 segments, worker A stalled on segment 2 and was replaced; 0.074529 tUSD8 paid, 0.075471 refunded; `judge-verify` passes | [replacement paid](https://explorer-test.qday.info/tx/0xf0c954765bddb8cb41b9537552af54cf43a7b20b24a569e0859b1bb62e8732ea) · [close](https://explorer-test.qday.info/tx/0x405f51ec9a9e04ab8575bd97696a0168dd673a49d113c50c909066dfdc13e01b) |
+| Browser wallet E2E with owner actions | Funded, 2 segments paid, agent revoked on chain, job paused, then cancelled; 0.087380 tUSD8 refunded | [funding](https://explorer-test.qday.info/tx/0x1030e96e1b020be2cdab64572083cc672a24a6cdfdac7ce73c9eeff7b3a88602) · [close](https://explorer-test.qday.info/tx/0xc3ce8022b559dd2c2d635cca63741300a824a39babe054ff6f9470e23cb6ec94) |
+| x402 preview purchase | 402 → paid 0.01 tUSD8 → preview; wrong recipient refused; replay free; reuse on another order refused | [settlement](https://explorer-test.qday.info/tx/0xf0fca964271b263ab433806b22155574cd7c129b289aa154515ef3ad90d6b8bc) |
+| x402 through the MCP server | `cuewright_buy_preview` paid once; second call returned the same preview without paying | [settlement](https://explorer-test.qday.info/tx/0x13b11350fb31222e25f91fadc426b2ac11098300c41562e6fa9d24d7e566df53) |
+| Smart account session key | Out-of-scope UserOp refused (`AA23`); one session UserOp funded a job through EntryPoint v0.7; job ran 5/5, 0.068148 paid, 0.051852 refunded to the account; after revocation the same key was refused (`AA24`) | [account](https://explorer-test.qday.info/tx/0x3bda036726e43163ab26f717a245e3f8ccd0357a4874dcb48fbb660b9981d9ae) · [grant](https://explorer-test.qday.info/tx/0x6fd69879b3c6c1fff9bfd079109f99ef31054a3967c0b74e372d0c54f62e5bc6) · [handleOps](https://explorer-test.qday.info/tx/0x781510e78f9b02c3a919acd4943c4e7ae6196fd0f258e3b3c696294be857e94b) · [close](https://explorer-test.qday.info/tx/0xa842e479231a46d278ab13be655b58d43633b972a1c73f4b73f678da49e51e22) · [revoke](https://explorer-test.qday.info/tx/0x5bf460f363e2db63a9b461eb60e7abe314350aa0254c98a5641ea00056296b89) |
+| ERC-8004 | Workers registered as agents #0 and #1, the agent as #2; feedback written after each closed job | [agent #0](https://explorer-test.qday.info/tx/0x4974e061c0d8dfb9f00d465cc24339eff2a6202581b664102ab97f75c4422c32) |
+
+---
+
+## Known constraints
+
+- **Testnet only.** Aevum Testnet and test tUSD8. Prices are test amounts set by the two workers Cuewright operates; there are no third-party workers yet.
+- **Self-hosted infrastructure.** QDay has published no bundler, paymaster, x402 facilitator or ERC-8004 registry for Aevum, so Cuewright runs its own (labelled as such). The bundler is a key that submits `handleOps` after a local simulation, not a public ERC-7769 RPC; there's no paymaster, so gas comes from the account's EntryPoint deposit.
+- **Self-deployed registries are upgradeable by our deployer key.** Nothing in payment trusts them: payouts are bound in ProviderRegistry, which has no admin.
+- **x402 `exact` with EIP-3009 doesn't bind a payment to a URL.** The server binds the first valid payload to one order durably and refuses it anywhere else. The facilitator only settles to allowlisted recipients, so it can't be used as a free gas relay.
+- **ScopedAccount is minimal and unaudited.** One owner, session keys scoped to two contracts and five selectors, no upgradeability, no social recovery. Session spending is counted at validation, so a UserOp that validates but then reverts still uses limit (it fails safe).
+- **Verification is automatic.** A second, smaller model re-transcribes each segment and compares word error rate. It catches empty, wrong-language and garbage results, not subtle errors; the owner can reject a segment in review.
+- **Single-instance core.** Rate limits and the facilitator's nonce queue live in one process.
+- **No WebSocket on Aevum's public RPC**, so the indexer polls.
+
+---
+
+## Business model and roadmap
+
+**Who it's for.** Teams that caption a steady flow of recordings (podcasts, lectures, support calls) and want to route work to many independent transcription workers without trusting any one of them with a budget. Workers are anyone with a CPU or GPU and a model; they're paid per accepted segment with no invoicing.
+
+**How it would make money, after the testnet.** A small orchestration fee on accepted work only, shown in the mandate before the owner signs (today it's zero; there's no fee switch in the contract). Paid previews over x402 are a separate, per-call product. Distribution: the SDK and MCP server put Cuewright inside agents and media tools; worker onboarding is one registration transaction.
+
+**Toward mainnet**
+
+1. External audit of JobSettlement, ProviderRegistry and ScopedAccount; formal checks on the balance invariant.
+2. A production stablecoin with EIP-3009, and QDay's own bundler, paymaster and x402 facilitator if and when they're published (the facilitator is already swappable with `X402_FACILITATOR_URL`).
+3. Open worker onboarding with stake, and ERC-8004 reputation feeding worker selection, with feedback from more than one client.
+4. A paymaster so smart-account owners never hold gas; passkey owners for ScopedAccount.
+5. Human review marketplace for the segments automatic verification can't settle.
+6. Data handling for real customer media: retention controls, regional storage, processing agreements.
+
+---
+
+## Repository map
+
+```
+apps/api            Fastify API: auth (SIWE), jobs, uploads, agent keys, x402 preview + facilitator, ERC-8004 files
+apps/orchestrator   The agent: quotes, assignments, recovery, settlement, owner actions, reputation feedback; relayer
+apps/indexer        Chain log indexer and job projection
+apps/web            Next.js app: jobs, approve, job view, demo, evidence, preview, providers, keys, docs
+apps/mcp            MCP stdio server
+packages/aevum      Chain config, ABIs, EIP-712 types, Merkle trees
+packages/sdk        Typed API client and x402 payer
+packages/db         Migrations and queries
+packages/settlement Role keys and transaction intents
+contracts           JobSettlement, ProviderRegistry, ScopedAccount (+ factory), vendored ERC-8004; Foundry tests
+workers             Python: media segmentation, provider worker, verifier, preview transcriber
+scripts             judge-verify, doctor, E2E, x402, ERC-4337 and MCP drivers, ops tools
+deploy              Container image and start script for the hosted backend
+```
+
+License: MIT ([LICENSE](LICENSE)); third-party notices in [NOTICE](NOTICE). Demo audio: LibriSpeech (CC BY 4.0).

@@ -29,7 +29,7 @@ const TERMS = (name: string, perMin: string, min: string) =>
 
 const PROVIDERS = [
   { slug: "cuewright-a", name: "Cuewright Worker A", owner: "provider-a-owner", signer: "provider-a-signer", perMin: 45_000n, min: 5_000n,
-    note: "Operated by the Cuewright team on a laptop CPU. Used for the controlled interruption in the live demo." },
+    note: "Operated by the Cuewright team on a 2-vCPU cloud container. Used for the controlled interruption in the live demo." },
   { slug: "cuewright-b", name: "Cuewright Worker B", owner: "provider-b-owner", signer: "provider-b-signer", perMin: 60_000n, min: 5_000n,
     note: "Operated by the Cuewright team as an independent second worker process." },
 ];
