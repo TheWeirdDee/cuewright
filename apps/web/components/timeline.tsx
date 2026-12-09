@@ -59,7 +59,7 @@ export function SegmentTimeline({
   return (
     <div>
       <div className="overflow-x-auto">
-        <div className="relative min-w-[720px]">
+        <div className="relative min-w-[600px] lg:min-w-0">
           <div className="absolute inset-x-0 top-0 h-[96px] pointer-events-none">
             <Waveform peaks={peaks} />
           </div>
@@ -79,7 +79,7 @@ export function SegmentTimeline({
                       ${TONE_BORDER[v.tone]} ${v.tone === "paid" ? "bg-paid/15 [animation:fill-in_420ms_ease-out]" : "bg-black/60 backdrop-blur-[2px]"}
                       ${isSel ? "outline outline-1 outline-offset-2 outline-copper" : ""}`}
                   >
-                    <span className={`block mono ${v.tone === "paid" ? "text-paid/80" : "text-ink-2"}`}>{range(v.segment.startMs, v.segment.endMs)}</span>
+                    <span className={`block mono truncate ${v.tone === "paid" ? "text-paid/80" : "text-ink-2"}`}>{range(v.segment.startMs, v.segment.endMs)}</span>
                     <span className={`mt-1 flex items-center gap-1.5 text-small font-medium ${TONE_TEXT[v.tone]}`}>
                       <Glyph tone={v.tone} />
                       <span className="truncate">{v.label}</span>

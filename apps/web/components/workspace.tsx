@@ -68,7 +68,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   useEffect(() => setOpen(false), [path]);
 
   const nav = (
-    <nav aria-label="Workspace" className="flex flex-col gap-6">
+    <nav aria-label="Workspace" className="flex flex-col gap-4">
       {GROUPS.map((g, gi) => (
         <div key={gi}>
           {g.title ? <p className="px-3 mb-1.5 text-[11px] uppercase tracking-[0.08em] text-ink-3">{g.title}</p> : null}
@@ -80,7 +80,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                   <Link
                     href={it.href}
                     aria-current={on ? "page" : undefined}
-                    className={`flex items-center gap-2.5 rounded-lg px-3 h-9 text-[14px] transition-colors duration-150 ${
+                    className={`flex items-center gap-2.5 rounded-lg px-3 h-8 text-[14px] transition-colors duration-150 ${
                       on ? "bg-raise text-ink border border-line-2" : "text-ink-2 hover:text-ink hover:bg-surface border border-transparent"
                     }`}
                   >
@@ -105,7 +105,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
         <Link href="/" className="flex items-center gap-2.5 px-3 h-10 text-[18px] font-medium tracking-[-0.045em]" aria-label="Cuewright home">
           <Mark /> Cuewright
         </Link>
-        <div className="mt-6 flex-1 overflow-y-auto">{nav}</div>
+        <div className="mt-4 flex-1 min-h-0 overflow-y-auto">{nav}</div>
         <Account />
       </aside>
 
