@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Orch } from "./ctx.ts";
 import { storagePath } from "./ctx.ts";
@@ -30,6 +30,8 @@ export async function processMedia(o: Orch, mediaId: string): Promise<void> {
     const reason = out.error ? (MESSAGES[out.error.code] ?? out.error.message) : "We couldn't read an audio track from this file. Choose a supported recording.";
     o.log("media rejected", { mediaId, code, err: out.error?.code ?? stderr.slice(-300) });
     await o.sql`update media set status = 'REJECTED', reject_reason = ${reason}, updated_at = now() where id = ${mediaId}`;
+    // A rejected upload can't be used for anything, so its bytes aren't kept.
+    await rm(outDir, { recursive: true, force: true });
     return;
   }
   await writeFile(`${outDir}/manifest.json`, JSON.stringify(out));
