@@ -35,7 +35,7 @@ const IDENTITY: Record<string, string> = {
 export default async function Providers() {
   const r = await serverGet<{ data: Provider[] }>("/v1/providers", 10);
   return (
-    <div className="mx-auto max-w-[1120px] px-5 pt-16">
+    <div className="mx-auto max-w-[1180px] px-5 pt-16">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-h1">Providers</h1>

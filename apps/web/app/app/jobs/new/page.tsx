@@ -162,7 +162,7 @@ function Form() {
           <div className="grid gap-2">
             <p className="text-small text-ink-2">Use a licensed sample:</p>
             {samples.data.map((s) => (
-              <button key={s.id} className="panel text-left px-4 py-3 hover:bg-surface disabled:opacity-60" disabled={busy || uploading} onClick={() => void useSample(s.id)}>
+              <button key={s.id} className="panel card-hover text-left px-4 py-3 disabled:opacity-60" disabled={busy || uploading} onClick={() => void useSample(s.id)}>
                 <span className="font-medium">{s.title}</span>
                 <span className="text-small text-ink-2"> · {clock(s.durationMs)} · {s.license}</span>
               </button>
@@ -219,12 +219,12 @@ function Form() {
             ) : null}
             <label className="grid gap-1 text-small">
               Most you can spend (tUSD8)
-              <input className="panel px-3 py-2 mono" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
+              <input className="field mono" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
             </label>
             {tooLow && estimate ? <p className="text-small text-fail">No provider can finish this within your budget. This plan needs at least {formatTusd8(estimate.low)}.</p> : null}
             <label className="grid gap-1 text-small">
               Finish within
-              <select className="panel px-3 py-2" value={deadline} onChange={(e) => setDeadline(Number(e.target.value))}>
+              <select className="field" value={deadline} onChange={(e) => setDeadline(Number(e.target.value))}>
                 <option value={30}>30 minutes</option>
                 <option value={60}>1 hour</option>
                 <option value={240}>4 hours</option>
@@ -257,5 +257,5 @@ function MediaState({ m }: { m: Media }) {
 }
 
 function Page({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-[1120px] px-5 pt-16 pb-24">{children}</div>;
+  return <div className="mx-auto max-w-[1180px] px-5 pt-16 pb-24">{children}</div>;
 }

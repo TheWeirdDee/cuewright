@@ -35,7 +35,7 @@ function Waveform({ peaks }: { peaks: [number, number][] }) {
   const path = peaks.map(([lo, hi], i) => `M${i} ${20 - hi * 18}V${20 - lo * 18}`).join("");
   return (
     <svg className="absolute inset-0 w-full h-full" viewBox={`0 0 ${w} 40`} preserveAspectRatio="none" aria-hidden="true">
-      <path d={path} stroke="#E4E4E0" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path d={path} stroke="#3f3f46" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -76,19 +76,19 @@ export function SegmentTimeline({
                     aria-pressed={isSel}
                     aria-label={`Segment ${v.segment.index + 1}, ${range(v.segment.startMs, v.segment.endMs)}, ${v.label}${v.current ? `, ${v.current.provider.name}` : ""}`}
                     className={`relative h-[96px] w-full text-left rounded-[8px] border px-2.5 py-2 transition-colors duration-150 overflow-hidden
-                      ${TONE_BORDER[v.tone]} ${v.tone === "paid" ? "bg-paid text-white [animation:fill-in_420ms_ease-out]" : "bg-white/80"}
+                      ${TONE_BORDER[v.tone]} ${v.tone === "paid" ? "bg-paid/15 [animation:fill-in_420ms_ease-out]" : "bg-black/60 backdrop-blur-[2px]"}
                       ${isSel ? "outline outline-1 outline-offset-2 outline-copper" : ""}`}
                   >
-                    <span className={`block mono ${v.tone === "paid" ? "text-white/80" : "text-ink-2"}`}>{range(v.segment.startMs, v.segment.endMs)}</span>
-                    <span className={`mt-1 flex items-center gap-1.5 text-small font-medium ${v.tone === "paid" ? "text-white" : TONE_TEXT[v.tone]}`}>
-                      <Glyph tone={v.tone} className={v.tone === "paid" ? "text-white" : ""} />
+                    <span className={`block mono ${v.tone === "paid" ? "text-paid/80" : "text-ink-2"}`}>{range(v.segment.startMs, v.segment.endMs)}</span>
+                    <span className={`mt-1 flex items-center gap-1.5 text-small font-medium ${TONE_TEXT[v.tone]}`}>
+                      <Glyph tone={v.tone} />
                       <span className="truncate">{v.label}</span>
                     </span>
                     {v.current ? (
-                      <span className={`block text-small truncate ${v.tone === "paid" ? "text-white/90" : "text-ink-2"}`}>{v.current.provider.name}</span>
+                      <span className={`block text-small truncate ${v.tone === "paid" ? "text-ink" : "text-ink-2"}`}>{v.current.provider.name}</span>
                     ) : null}
                     {v.paidAtomic ? (
-                      <span className="block text-small text-white">
+                      <span className="block text-small text-paid">
                         <CountUp atomic={v.paidAtomic} />
                       </span>
                     ) : null}

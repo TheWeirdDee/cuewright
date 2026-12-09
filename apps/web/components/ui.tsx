@@ -21,7 +21,7 @@ export function Glyph({ tone, className = "" }: { tone: Tone; className?: string
       return (
         <svg {...common}>
           <circle cx="7" cy="7" r="6.25" fill="currentColor" />
-          <path d="M4.2 7.2l1.9 1.9 3.8-4" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4.2 7.2l1.9 1.9 3.8-4" stroke="#000" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     case "hold":
@@ -35,7 +35,7 @@ export function Glyph({ tone, className = "" }: { tone: Tone; className?: string
       return (
         <svg {...common}>
           <circle cx="7" cy="7" r="6.25" fill="currentColor" />
-          <path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M4.8 4.8l4.4 4.4M9.2 4.8l-4.4 4.4" stroke="#000" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
     case "work":

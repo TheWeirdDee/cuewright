@@ -78,5 +78,5 @@ export default function AppHome() {
 }
 
 function Page({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-[1120px] px-5 pt-16">{children}</div>;
+  return <div className="mx-auto max-w-[1180px] px-5 pt-16">{children}</div>;
 }

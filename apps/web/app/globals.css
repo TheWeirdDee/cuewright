@@ -1,34 +1,42 @@
 @import "tailwindcss";
 
-/* Cuewright tokens (PRD §0.4). One accent per screen; colour always pairs with a word and a glyph. */
+/*
+ * Cuewright tokens. Dark "obsidian" surfaces: near-black canvas, hairline borders, zinc text, one copper accent.
+ * Visual language (framed hero, spotlight, grain, raised buttons, blur-in entrances) draws on ObsidianUI (MIT).
+ * Colour always pairs with a word and a glyph.
+ */
 @theme {
-  --color-canvas: #ffffff;
-  --color-surface: #f6f6f4;
-  --color-line: #e4e4e0;
-  --color-ink: #0e0f11;
-  --color-ink-2: #55585f;
-  --color-ink-3: #80838a;
-  --color-copper: #b4572a;
-  --color-paid: #0f7b4b;
-  --color-hold: #a15c00;
-  --color-fail: #b3261e;
+  --color-canvas: #000000;
+  --color-chrome: #0a0a0a;
+  --color-surface: #0d0d0d;
+  --color-raise: #141414;
+  --color-line: #1c1c1c;
+  --color-line-2: #2a2a2a;
+  --color-ink: #fafafa;
+  --color-ink-2: #a1a1aa;
+  --color-ink-3: #71717a;
+  --color-copper: #f08a52;
+  --color-paid: #34d399;
+  --color-hold: #fbbf24;
+  --color-fail: #f87171;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  --radius-control: 8px;
-  --radius-panel: 12px;
+  --radius-control: 12px;
+  --radius-panel: 18px;
 
-  --text-display: 64px;
-  --text-display--line-height: 68px;
-  --text-display--letter-spacing: -0.035em;
+  --text-display: 76px;
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.045em;
   --text-display--font-weight: 600;
-  --text-h1: 40px;
-  --text-h1--line-height: 44px;
-  --text-h1--letter-spacing: -0.025em;
+  --text-h1: 44px;
+  --text-h1--line-height: 1.08;
+  --text-h1--letter-spacing: -0.035em;
   --text-h1--font-weight: 600;
   --text-h2: 24px;
   --text-h2--line-height: 30px;
+  --text-h2--letter-spacing: -0.02em;
   --text-h2--font-weight: 600;
   --text-body: 16px;
   --text-body--line-height: 26px;
@@ -36,12 +44,15 @@
   --text-small--line-height: 20px;
   --text-mono: 13px;
   --text-mono--line-height: 20px;
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   html {
     color: var(--color-ink);
     background: var(--color-canvas);
+    color-scheme: dark;
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
@@ -51,15 +62,48 @@
     line-height: 26px;
   }
   :focus-visible {
-    outline: 1px solid var(--color-copper);
-    outline-offset: 2px;
-    border-radius: 4px;
+    outline: 2px solid var(--color-copper);
+    outline-offset: 3px;
+    border-radius: 6px;
   }
   a {
     color: inherit;
   }
   ::selection {
-    background: #f1dfd5;
+    background: rgb(240 138 82 / 0.35);
+    color: #fff;
+  }
+  input,
+  select,
+  textarea {
+    color: inherit;
+    background-color: transparent;
+  }
+  select option {
+    background: var(--color-raise);
+  }
+  input[type="checkbox"] {
+    accent-color: var(--color-copper);
+    width: 16px;
+    height: 16px;
+  }
+  input::file-selector-button {
+    margin-right: 12px;
+    padding: 6px 12px;
+    border: 1px solid var(--color-line-2);
+    border-radius: 10px;
+    background: var(--color-raise);
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  /* Page titles share the gradient ink of the reference hero. */
+  .text-display,
+  .text-h1 {
+    background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 45%, #8b8b94 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    padding-bottom: 0.06em;
   }
 }
 
@@ -67,14 +111,18 @@
   .link {
     color: var(--color-copper);
     text-decoration: underline;
+    text-decoration-color: rgb(240 138 82 / 0.4);
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
-    transition: opacity 160ms ease-out;
+    transition: color 160ms ease-out, text-decoration-color 160ms ease-out;
   }
   .link:hover {
-    opacity: 0.8;
+    text-decoration-color: currentColor;
   }
+
+  /* Raised buttons: a top highlight, soft shadow and a press that scales. */
   .btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -82,38 +130,98 @@
     height: 44px;
     padding: 0 20px;
     border-radius: var(--radius-control);
+    border: 1px solid transparent;
     font-size: 15px;
     font-weight: 500;
-    transition: background-color 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
     white-space: nowrap;
+    isolation: isolate;
+    cursor: pointer;
+    transition:
+      transform 160ms var(--ease-out-expo),
+      background-color 160ms ease-out,
+      border-color 160ms ease-out,
+      box-shadow 200ms ease-out,
+      opacity 160ms ease-out;
+  }
+  .btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.16), transparent 60%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.96);
   }
   .btn-primary {
-    background: var(--color-ink);
-    color: #fff;
+    background: #fafafa;
+    color: #0a0a0a;
+    border-color: rgb(255 255 255 / 0.6);
+    box-shadow: 0 6px 20px -6px rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.4);
+  }
+  .btn-primary::before {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.9), transparent 70%);
+    box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.08);
   }
   .btn-primary:hover:not(:disabled) {
-    background: #2a2c31;
+    background: #e4e4e7;
+    box-shadow: 0 10px 28px -8px rgb(255 255 255 / 0.35), 0 1px 2px rgb(0 0 0 / 0.4);
   }
   .btn-secondary {
-    border: 1px solid var(--color-line);
-    background: #fff;
+    background: var(--color-raise);
     color: var(--color-ink);
+    border-color: var(--color-line-2);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  }
+  .btn-secondary::before {
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.06), transparent 60%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
   }
   .btn-secondary:hover:not(:disabled) {
-    border-color: var(--color-ink-3);
+    border-color: #3f3f46;
+    background: #181818;
+  }
+  .btn-accent {
+    background: var(--color-copper);
+    color: #1a0b03;
+    border-color: rgb(255 200 170 / 0.5);
+    box-shadow: 0 8px 24px -8px rgb(240 138 82 / 0.6);
+  }
+  .btn-accent:hover:not(:disabled) {
+    background: #f39a68;
   }
   .btn:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: not-allowed;
   }
+
   .panel {
     border: 1px solid var(--color-line);
     border-radius: var(--radius-panel);
-    background: #fff;
+    background: linear-gradient(180deg, #0c0c0c 0%, #070707 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 20px 40px -24px rgb(0 0 0 / 0.9);
   }
   .well {
     background: var(--color-surface);
+    border: 1px solid var(--color-line);
     border-radius: var(--radius-panel);
+  }
+  .field {
+    width: 100%;
+    height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--color-line-2);
+    border-radius: var(--radius-control);
+    background: var(--color-chrome);
+    transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+  }
+  .field:focus {
+    outline: none;
+    border-color: rgb(240 138 82 / 0.7);
+    box-shadow: 0 0 0 4px rgb(240 138 82 / 0.12);
   }
   .mono {
     font-family: var(--font-mono);
@@ -121,12 +229,134 @@
     line-height: 20px;
   }
   .eyebrow {
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--color-line-2);
+    border-radius: 999px;
+    background: rgb(20 20 20 / 0.7);
     font-size: 13px;
-    line-height: 20px;
     color: var(--color-ink-2);
+    backdrop-filter: blur(8px);
+  }
+  .live-dot {
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--color-paid);
+  }
+  .live-dot::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: inherit;
+    background: var(--color-paid);
+    opacity: 0.35;
+    animation: ping 1.8s var(--ease-out-expo) infinite;
+  }
+
+  /* Hero frame: rounded card with a cursor spotlight, faint vertical rules, grain and a watermark word. */
+  .hero-frame {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 32px;
+    background:
+      radial-gradient(640px circle at var(--mx, 50%) var(--my, 30%), rgb(255 255 255 / 0.045), transparent 45%),
+      radial-gradient(900px 420px at 50% -10%, rgb(240 138 82 / 0.08), transparent 70%),
+      linear-gradient(180deg, #050505 0%, #0b0b0b 55%, #101010 100%);
+    box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.9);
+  }
+  .hero-rules {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    background-image: linear-gradient(90deg, rgb(255 255 255 / 0.5) 1px, transparent 1px);
+    background-size: 80px 100%;
+    mask-image: linear-gradient(180deg, black, transparent 85%);
+  }
+  .hero-grain {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .hero-watermark {
+    position: absolute;
+    left: 50%;
+    bottom: -0.2em;
+    z-index: 0;
+    transform: translateX(-50%);
+    font-size: clamp(6rem, 19vw, 17rem);
+    font-weight: 500;
+    letter-spacing: -0.07em;
+    line-height: 1;
+    white-space: nowrap;
+    color: #fff;
+    opacity: 0.07;
+    filter: blur(1.5px);
+    pointer-events: none;
+    user-select: none;
+    mask-image: linear-gradient(180deg, transparent 5%, rgb(0 0 0 / 0.3) 40%, black 100%);
+  }
+
+  /* Entrances: rise, fade and unblur, staggered with --d. */
+  .intro {
+    animation: intro 600ms var(--ease-out-expo) backwards;
+    animation-delay: var(--d, 0ms);
+  }
+  .card-hover {
+    transition: transform 240ms var(--ease-out-expo), border-color 200ms ease-out, background-color 200ms ease-out;
+  }
+  .card-hover:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-line-2);
+  }
+  .arrow-link svg {
+    transition: transform 200ms var(--ease-out-expo);
+  }
+  .arrow-link:is(:hover, :focus-visible) svg {
+    transform: translateX(3px);
   }
 }
 
+main > * {
+  animation: intro 520ms var(--ease-out-expo) backwards;
+}
+
+@keyframes intro {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes ping {
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
 @keyframes drain {
   from {
     transform: scaleX(1);
@@ -140,11 +370,20 @@
     background-color: transparent;
   }
 }
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
 }

@@ -39,7 +39,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
 
   if (job.isLoading) {
     return (
-      <div className="mx-auto max-w-[1120px] px-5 py-16">
+      <div className="mx-auto max-w-[1180px] px-5 py-16">
         <Spinner label="Loading the job…" />
       </div>
     );
@@ -47,7 +47,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   if (job.error || !job.data) {
     const e = job.error as ApiError | null;
     return (
-      <div className="mx-auto max-w-[1120px] px-5 py-16">
+      <div className="mx-auto max-w-[1180px] px-5 py-16">
         <ErrorNote
           message={e?.status === 404 || e?.status === 401 ? "You don't have access to this workspace or assignment." : "We couldn't load the latest state. Your job hasn't been marked failed. Retry to reconcile."}
           requestId={e?.requestId}
@@ -61,7 +61,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
   return (
     <>
       {interruptError ? (
-        <div className="mx-auto max-w-[1120px] px-5 pt-6">
+        <div className="mx-auto max-w-[1180px] px-5 pt-6">
           <ErrorNote message={interruptError} />
         </div>
       ) : null}

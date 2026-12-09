@@ -23,7 +23,7 @@ export function EvidenceJob({ detail, peaks }: { detail: { run: Run; job: JobSna
   const secs = run.finished_at ? Math.round((new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000) : null;
   return (
     <>
-      <div className="mx-auto max-w-[1120px] px-5 pt-8">
+      <div className="mx-auto max-w-[1180px] px-5 pt-8">
         <div className="well p-5 grid sm:grid-cols-[1fr_auto] gap-4 items-start">
           <div>
             <p className="eyebrow">Recorded live run · {dateLabel(run.started_at)}</p>

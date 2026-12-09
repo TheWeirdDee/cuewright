@@ -24,12 +24,19 @@ interface DemoStatus {
 export function DemoStart() {
   const router = useRouter();
   const [status, setStatus] = useState<DemoStatus | null>(null);
+  const [statusState, setStatusState] = useState<"loading" | "ok" | "error">("loading");
   const [latest, setLatest] = useState<string | null>(null);
   const [phase, setPhase] = useState<"idle" | "session" | "funding" | "starting">("idle");
   const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
-    void api<{ data: DemoStatus }>("/v1/demo/status").then((r) => setStatus(r.data), () => setStatus(null));
+    void api<{ data: DemoStatus }>("/v1/demo/status").then(
+      (r) => {
+        setStatus(r.data);
+        setStatusState("ok");
+      },
+      () => setStatusState("error"),
+    );
     void api<{ data: { runId: string } }>("/v1/evidence/latest").then((r) => setLatest(r.data.runId), () => setLatest(null));
   }, []);
 
@@ -83,7 +90,11 @@ export function DemoStart() {
       ) : null}
       <div className="mt-8 pt-6 border-t border-line">
         <h2 className="text-small font-medium">Readiness</h2>
-        {!status ? (
+        {statusState === "loading" ? (
+          <div className="mt-2">
+            <Spinner label="Checking workers, gas and the demo pool…" />
+          </div>
+        ) : !status ? (
           <p className="text-small text-ink-2 mt-2">We couldn't load the latest state. Open the latest finished run instead.</p>
         ) : (
           <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 mt-2">

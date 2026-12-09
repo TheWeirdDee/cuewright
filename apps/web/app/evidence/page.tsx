@@ -21,7 +21,7 @@ export default async function Evidence() {
   const runs = await serverGet<{ data: Run[] }>("/v1/evidence", 30);
   const net = await serverGet<{ data: { contracts: { jobSettlement: { address: string; explorerUrl: string }; providerRegistry: { address: string; explorerUrl: string } }; deployCommit: string } }>("/v1/network", 300);
   return (
-    <div className="mx-auto max-w-[1120px] px-5 pt-16">
+    <div className="mx-auto max-w-[1180px] px-5 pt-16">
       <h1 className="text-h1">Evidence</h1>
       <p className="text-ink-2 mt-3 max-w-[680px]">
         Every run below happened on Aevum Testnet with real transcription and real token transfers. Each links to its transactions so you can check it

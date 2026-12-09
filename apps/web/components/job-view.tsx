@@ -61,7 +61,7 @@ export function JobView({
   const done = job.status === "COMPLETE";
 
   return (
-    <div className="mx-auto max-w-[1120px] px-5 py-8">
+    <div className="mx-auto max-w-[1180px] px-5 py-8">
       {/* Top bar: file, status word, spend */}
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-line">
         <div className="min-w-0">
@@ -247,8 +247,8 @@ function SegmentDrawer({ view, job, onClose }: { view: SegmentView; job: JobSnap
   const late = job.lateResults.filter((l) => l.segmentIndex === view.segment.index);
   return (
     <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-labelledby="drawer-h">
-      <button className="absolute inset-0 bg-ink/10 cursor-default" aria-label="Close" onClick={onClose} tabIndex={-1} />
-      <div ref={ref} tabIndex={-1} className="absolute right-0 top-0 h-full w-full max-w-[420px] bg-white border-l border-line p-6 overflow-y-auto outline-none">
+      <button className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-default" aria-label="Close" onClick={onClose} tabIndex={-1} />
+      <div ref={ref} tabIndex={-1} className="absolute right-0 top-0 h-full w-full max-w-[420px] bg-chrome border-l border-line shadow-[-20px_0_60px_rgb(0_0_0/0.6)] p-6 overflow-y-auto outline-none">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="eyebrow">Segment {view.segment.index + 1}</p>

@@ -62,7 +62,8 @@ class Rpc:
 
     def call(self, to: str, data: str) -> bytes:
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{"to": to, "data": data}, "latest"]}).encode()
-        req = urllib.request.Request(self.url, data=body, headers={"content-type": "application/json"})
+        # Public RPC gateways refuse the default Python-urllib User-Agent (HTTP 403); identify the client generically.
+        req = urllib.request.Request(self.url, data=body, headers={"content-type": "application/json", "user-agent": "cuewright-verifier/0.1"})
         with urllib.request.urlopen(req, timeout=20) as r:
             out = json.loads(r.read())
         if "error" in out:
@@ -168,6 +169,22 @@ class Verifier:
         return {"decision": "ACCEPT", "reason": reason, "metrics": metrics,
                 "structuralErrors": [], "acceptance": {"message": msg, "signature": sig}}
 
+    def decide_with_retry(self, t: dict) -> dict:
+        """Retry transient failures (RPC or API timeouts) while the assignment still has time; a network blip is
+        not a verdict. Only if the check still cannot complete does the result go to human review."""
+        deadline = int(t.get("expected", {}).get("chainDeadline") or 0)
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                return self.decide(t)
+            except Exception as e:
+                log("check failed", result=t["resultId"], attempt=attempt, err=str(e)[:200])
+                time_left = deadline - time.time() if deadline else 0
+                if attempt >= 4 or time_left < 15:
+                    return {"decision": "REVIEW", "reason": "automatic check could not complete", "metrics": {}, "structuralErrors": []}
+                time.sleep(min(2 ** (attempt - 1), 4))
+
     def run(self) -> None:
         while True:
             try:
@@ -176,11 +193,7 @@ class Verifier:
                     time.sleep(1)
                     continue
                 t = r["data"]
-                try:
-                    out = self.decide(t)
-                except Exception as e:  # infrastructure failure: do not guess; send to review
-                    log("check failed", result=t["resultId"], err=str(e)[:200])
-                    out = {"decision": "REVIEW", "reason": "automatic check could not complete", "metrics": {}, "structuralErrors": []}
+                out = self.decide_with_retry(t)
                 self.api.post(f"/v1/verifier/results/{t['resultId']}/decision", out)
                 log("decided", result=t["resultId"], decision=out["decision"], metrics=out["metrics"])
             except ApiError as e:

@@ -48,5 +48,5 @@ class Api:
 
     def download(self, signed_path: str) -> bytes:
         """Fetch a short-lived signed URL issued by the API (relative path)."""
-        with urllib.request.urlopen(self.base + signed_path, timeout=self.timeout) as r:
+        with urllib.request.urlopen(urllib.request.Request(self.base + signed_path, headers={"user-agent": "cuewright-worker/0.1"}), timeout=self.timeout) as r:
             return r.read()

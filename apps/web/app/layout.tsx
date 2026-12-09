@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     "Upload a recording and set a budget. Cuewright hires transcription providers one segment at a time, pays each when its work passes, and replaces any that stall. Aevum Testnet.",
 };
 
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor: "#000000" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
