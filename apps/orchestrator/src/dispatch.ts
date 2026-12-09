@@ -208,6 +208,9 @@ async function dispatch(o: Orch, job: JobRow) {
     const ins = await o.sql`insert into quote_requests (job_id, segment_id, provider_id, attempt_nonce, amount_atomic, assignment_deadline, quote_expiry, typed_message)
       values (${job.id}, ${seg.id}, ${prov.id}, ${nonce.toString()}, ${amount.toString()}, ${deadline}, ${now + o.cfg.QUOTE_TTL_SEC}, ${o.sql.json(message)})
       on conflict (segment_id, attempt_nonce, provider_id) do update set
+        -- A fresh id: the provider's signature is handed to the orchestrator through an outbox item keyed by quote id,
+        -- and the earlier quote's item is already done. Nothing references the old id (checked below).
+        id = gen_random_uuid(),
         amount_atomic = excluded.amount_atomic, assignment_deadline = excluded.assignment_deadline, quote_expiry = excluded.quote_expiry,
         typed_message = excluded.typed_message, state = 'OPEN', signature = null, quote_digest = null, signed_at = null, created_at = now()
       -- The chain never saw this attempt (its earlier quote expired or its assignment was abandoned), so the same nonce is asked again.
@@ -381,7 +384,12 @@ async function reconcileSegment(o: Orch, job: JobRow, idx: number, assignmentId:
 
 async function expireQuotes(o: Orch, job: JobRow) {
   const rows = await o.sql<{ id: string; segment_id: string }[]>`
-    update quote_requests set state = 'EXPIRED' where job_id = ${job.id} and state = 'OPEN' and quote_expiry < extract(epoch from now())
+    update quote_requests q set state = 'EXPIRED'
+    where q.job_id = ${job.id}
+      and ((q.state = 'OPEN' and q.quote_expiry < extract(epoch from now()))
+        -- Signed but never turned into an assignment (its hand-off was lost): Aevum would refuse it now anyway.
+        or (q.state = 'SIGNED' and q.quote_expiry < extract(epoch from now()) - 30
+            and not exists (select 1 from assignments a where a.quote_request_id = q.id)))
     returning id, segment_id`;
   for (const r of rows) {
     await o.sql`update segments set state = 'RETRY_WAIT', updated_at = now() where id = ${r.segment_id} and state = 'ASSIGN_PENDING'`;
