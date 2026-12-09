@@ -3,6 +3,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { Footer, Header, TestnetBanner } from "@/components/chrome";
 import { Providers } from "@/components/providers";
+import { SmoothScroll } from "@/components/smooth-scroll";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,6 +18,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body className="min-h-dvh flex flex-col">
+        <noscript>
+          <style>{"[data-reveal],.tl>li{opacity:1!important;transform:none!important;filter:none!important}"}</style>
+        </noscript>
+        <SmoothScroll />
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 btn btn-secondary z-50">
           Skip to content
         </a>

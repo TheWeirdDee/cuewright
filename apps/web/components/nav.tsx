@@ -6,9 +6,7 @@ import { usePathname } from "next/navigation";
 import { Mark } from "./mark";
 
 const NAV = [
-  { href: "/demo", label: "Live demo" },
   { href: "/evidence", label: "Evidence" },
-  { href: "/providers", label: "Providers" },
   { href: "/docs", label: "Docs" },
 ];
 
@@ -39,13 +37,13 @@ export function Header() {
         scrolled || open ? "bg-black/75 backdrop-blur-xl border-line" : "bg-transparent border-transparent"
       }`}
     >
-      <div className="mx-auto max-w-[1180px] px-5 h-16 flex items-center justify-between gap-4">
+      <div className="mx-auto max-w-[1180px] px-4 sm:px-5 h-16 flex items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-2.5 text-[20px] font-medium tracking-[-0.045em]" aria-label="Cuewright home">
           <Mark />
           Cuewright
         </Link>
 
-        <nav aria-label="Main" className="max-md:hidden flex items-center gap-1 rounded-full border border-line bg-chrome/80 p-1 backdrop-blur">
+        <nav aria-label="Main" className="max-sm:hidden flex items-center gap-1 rounded-full border border-line bg-chrome/80 p-1 backdrop-blur">
           {NAV.map((n) => {
             const on = active(path, n.href);
             return (
@@ -64,12 +62,12 @@ export function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link href="/app" className="btn btn-primary h-9 px-4 text-[13px] max-sm:hidden">
-            Open app
+          <Link href="/app/jobs/new" className="btn btn-primary h-9 px-4 text-[13px]">
+            Start a job
           </Link>
           <button
             type="button"
-            className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line-2 bg-raise"
+            className="sm:hidden inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line-2 bg-raise"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -83,9 +81,9 @@ export function Header() {
       </div>
 
       {open ? (
-        <nav id="mobile-nav" aria-label="Mobile" className="md:hidden border-t border-line px-5 pb-5 pt-3 intro">
+        <nav id="mobile-nav" aria-label="Mobile" className="sm:hidden border-t border-line px-5 pb-5 pt-3 intro">
           <ul className="grid gap-1">
-            {[...NAV, { href: "/app", label: "Open app" }].map((n) => (
+            {[...NAV, { href: "/demo", label: "Watch a live run" }, { href: "/app", label: "Your jobs" }].map((n) => (
               <li key={n.href}>
                 <Link
                   href={n.href}

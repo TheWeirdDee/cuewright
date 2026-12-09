@@ -74,8 +74,10 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.get("/v1/evidence/latest", async () => {
-    const [r] = await ctx.sql<{ public_id: string; job_id: string }[]>`select public_id, job_id from evidence_runs where published and finished_at is not null order by finished_at desc limit 1`;
-    if (!r) throw new AppError("NOT_FOUND", "No finished run has been published yet.");
+    const [r] = await ctx.sql<{ public_id: string; job_id: string }[]>`select e.public_id, e.job_id from evidence_runs e join jobs j on j.id = e.job_id
+      where e.published and e.finished_at is not null and j.status = 'COMPLETE' order by e.finished_at desc limit 1`;
+    // "Latest finished run" means one that delivered its subtitles; incomplete runs stay listed on /v1/evidence.
+    if (!r) throw new AppError("NOT_FOUND", "No completed run has been published yet.");
     return { data: { runId: r.public_id } };
   });
 

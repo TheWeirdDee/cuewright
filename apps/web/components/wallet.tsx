@@ -1,35 +1,55 @@
 "use client";
 
 import { useState } from "react";
-import { useAccount, useConnect, useSignMessage, useSwitchChain } from "wagmi";
+import { useAccount, useConnect, useDisconnect, useSignMessage, useSwitchChain, type Connector } from "wagmi";
 import { api, ApiError, setCsrf } from "@/lib/api";
 import { aevum } from "@/lib/wallet";
 import { ErrorNote, Spinner } from "./ui";
 
-/** Connect an injected wallet, switch to Aevum, and sign in with a SIWE message. Nothing here moves funds. */
+/** Wallets known not to support custom EVM networks such as Aevum Testnet. */
+const NO_CUSTOM_CHAINS = /phantom/i;
+
+function walletList(connectors: readonly Connector[]) {
+  // EIP-6963 announces each installed wallet as its own connector. The generic
+  // "Injected" one is whatever wallet grabbed window.ethereum, so only keep it
+  // when nothing announced itself.
+  const announced = connectors.filter((c) => c.id !== "injected");
+  return announced.length ? announced : connectors;
+}
+
+/** Connect a wallet the user picks, switch to Aevum, and sign in with a SIWE message. Nothing here moves funds. */
 export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
-  const { address, chainId, isConnected } = useAccount();
+  const { address, chainId, isConnected, connector: active } = useAccount();
   const { connectAsync, connectors } = useConnect();
+  const { disconnectAsync } = useDisconnect();
   const { switchChainAsync } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const hasWallet = typeof window !== "undefined" && "ethereum" in window;
+  const wallets = walletList(connectors);
 
-  async function go() {
+  async function go(picked?: Connector) {
     setError(null);
     try {
       let addr = address;
-      if (!isConnected) {
-        setBusy("Waiting for your wallet…");
-        const c = connectors[0];
-        if (!c) throw new Error("No wallet found");
-        const r = await connectAsync({ connector: c, chainId: aevum.id });
+      let chain = chainId;
+      if (!isConnected || (picked && picked.uid !== active?.uid)) {
+        if (!picked) throw new Error("No wallet selected");
+        if (isConnected) await disconnectAsync();
+        setBusy(`Waiting for ${picked.name}…`);
+        // No chainId here: asking for Aevum during connect makes some wallets fail before the user sees anything.
+        const r = await connectAsync({ connector: picked });
         addr = r.accounts[0];
+        chain = r.chainId;
       }
-      if (chainId !== aevum.id) {
-        setBusy("Switch to Aevum Testnet to continue.");
-        await switchChainAsync({ chainId: aevum.id });
+      if (chain !== aevum.id) {
+        setBusy("Approve adding or switching to Aevum Testnet in your wallet.");
+        try {
+          await switchChainAsync({ chainId: aevum.id });
+        } catch (e) {
+          if (/reject|denied|cancel/i.test(String((e as Error)?.message))) throw e;
+          throw new Error("SWITCH");
+        }
       }
       setBusy("Sign the message in your wallet. This does not move funds.");
       const ch = await api<{ data: { message: string } }>("/v1/auth/challenge", { method: "POST", json: { address: addr, chainId: aevum.id } });
@@ -38,7 +58,15 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       setCsrf(v.data.csrfToken);
       onSignedIn();
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : /reject|denied|cancel/i.test(String((e as Error)?.message)) ? "Nothing was signed and nothing was spent." : "Can't reach your wallet. Try again.";
+      const raw = String((e as Error)?.message);
+      const msg =
+        e instanceof ApiError
+          ? e.message
+          : raw === "SWITCH"
+            ? "This wallet would not switch to Aevum Testnet (chain 44005). Use a wallet that supports custom EVM networks, such as MetaMask, Rabby or Coinbase Wallet."
+            : /reject|denied|cancel/i.test(raw)
+              ? "Nothing was signed and nothing was spent."
+              : "Can't reach your wallet. Try again.";
       setError(msg);
     } finally {
       setBusy(null);
@@ -46,18 +74,55 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <div className="panel p-8 max-w-[560px]">
+    <div className="panel p-6 sm:p-8 max-w-[560px]">
       <h1 className="text-h2">Sign in with your wallet</h1>
       <p className="text-ink-2 mt-2">Cuewright uses your Aevum Testnet wallet as your account. Signing in does not move funds.</p>
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <button className="btn btn-primary" onClick={() => void go()} disabled={!!busy || !hasWallet}>
-          {isConnected ? "Sign in" : "Connect wallet"}
-        </button>
-        <a className="link text-small" href="/demo">
-          No wallet? Run the live demo
-        </a>
-      </div>
-      {!hasWallet ? <p className="text-small text-ink-2 mt-3">No browser wallet found. Install one that supports custom networks, or use the live demo.</p> : null}
+
+      {isConnected ? (
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <button className="btn btn-primary" onClick={() => void go()} disabled={!!busy}>
+            Sign in with {active?.name ?? "wallet"}
+          </button>
+          <button className="link text-small" onClick={() => void disconnectAsync()} disabled={!!busy}>
+            Use a different wallet
+          </button>
+        </div>
+      ) : wallets.length ? (
+        <div className="mt-6">
+          <p className="eyebrow">Choose a wallet</p>
+          <ul className="mt-3 grid gap-2">
+            {wallets.map((w) => {
+              const limited = NO_CUSTOM_CHAINS.test(w.name);
+              return (
+                <li key={w.uid}>
+                  <button
+                    className="well card-hover w-full flex items-center gap-3 px-4 py-3 text-left disabled:opacity-50"
+                    onClick={() => void go(w)}
+                    disabled={!!busy}
+                  >
+                    {w.icon ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={w.icon} alt="" width={28} height={28} className="rounded-md shrink-0" />
+                    ) : (
+                      <span className="w-7 h-7 rounded-md bg-raise shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-medium truncate">{w.id === "injected" ? "Browser wallet" : w.name}</span>
+                      {limited ? <span className="block text-[12px] text-hold">Does not support Aevum Testnet. Pick another wallet.</span> : null}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : (
+        <p className="text-small text-ink-2 mt-6">No browser wallet found. Install one that supports custom EVM networks, such as MetaMask or Rabby, or run the live demo.</p>
+      )}
+
+      <a className="link text-small inline-block mt-5" href="/demo">
+        No wallet? Run the live demo
+      </a>
       <div className="mt-3 min-h-[24px]" aria-live="polite">
         {busy ? <Spinner label={busy} /> : null}
       </div>

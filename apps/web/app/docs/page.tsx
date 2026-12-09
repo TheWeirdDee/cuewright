@@ -59,7 +59,7 @@ export default function Docs() {
           <pre className="well mono p-4 overflow-x-auto">{b.code}</pre>
         </section>
       ))}
-      <section className="grid gap-3">
+      <section id="verify" className="grid gap-3 scroll-mt-24">
         <h2 className="text-h2">Check a run yourself</h2>
         <p className="text-small text-ink-2">
           From a clone of the repository, with no key. It asks this site only for the run's on-chain job id, then recomputes every payment, refund and

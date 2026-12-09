@@ -11,7 +11,8 @@ export const txUrl = (h: string) => `${EXPLORER}/tx/${h}`;
 export const addressUrl = (a: string) => `${EXPLORER}/address/${a}`;
 
 export function clock(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
+  // Truncate like the server-side messages do, so 53.6 s reads 0:53 everywhere.
+  const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
