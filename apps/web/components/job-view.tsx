@@ -17,6 +17,7 @@ const EVENT_TONE: Record<string, "paid" | "hold" | "fail" | "work" | "idle"> = {
   "demo.interrupt": "hold",
   "segment.review_required": "hold",
   "job.data_deleted": "idle",
+  "assignment.abandoned": "hold",
   "assignment.expired": "fail",
   "result.late_refused": "fail",
   "segment.rejected": "fail",

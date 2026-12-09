@@ -16,7 +16,9 @@ export async function settleResult(o: Orch, resultId: string): Promise<IntentRow
     from results r join assignments a on a.id = r.assignment_id join jobs j on j.id = a.job_id join segments s on s.id = a.segment_id
       join acceptances c on c.result_id = r.id
     where r.id = ${resultId}`;
-  if (!r || r.acceptance_status !== "SIGNED") return null;
+  // SUBMITTED means a previous run marked it and may have stopped before queuing the transaction (a restart).
+  // Queuing is idempotent per attempt (semantic key), so resuming here never pays twice.
+  if (!r || !["SIGNED", "SUBMITTED"].includes(r.acceptance_status)) return null;
   const nowSec = Math.floor(Date.now() / 1000);
   const m = r.typed_message;
   if (nowSec >= Number(r.chain_deadline) - 2 || nowSec >= Number(m.validUntil) - 2 || nowSec >= Number(r.result_valid_until) - 2) {

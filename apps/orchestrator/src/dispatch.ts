@@ -94,6 +94,7 @@ export async function tick(o: Orch): Promise<void> {
   for (const job of jobs) {
     try {
       if (await followOwnerActions(o, job)) continue;
+      await abandonUnsentAssignments(o, job.id);
       await recover(o, job);
       await expireQuotes(o, job);
       if (job.status !== "PAUSED") await dispatch(o, job);
@@ -206,7 +207,13 @@ async function dispatch(o: Orch, job: JobRow) {
     };
     const ins = await o.sql`insert into quote_requests (job_id, segment_id, provider_id, attempt_nonce, amount_atomic, assignment_deadline, quote_expiry, typed_message)
       values (${job.id}, ${seg.id}, ${prov.id}, ${nonce.toString()}, ${amount.toString()}, ${deadline}, ${now + o.cfg.QUOTE_TTL_SEC}, ${o.sql.json(message)})
-      on conflict do nothing returning id`;
+      on conflict (segment_id, attempt_nonce, provider_id) do update set
+        amount_atomic = excluded.amount_atomic, assignment_deadline = excluded.assignment_deadline, quote_expiry = excluded.quote_expiry,
+        typed_message = excluded.typed_message, state = 'OPEN', signature = null, quote_digest = null, signed_at = null, created_at = now()
+      -- The chain never saw this attempt (its earlier quote expired or its assignment was abandoned), so the same nonce is asked again.
+      where quote_requests.state in ('EXPIRED', 'DECLINED')
+        and not exists (select 1 from assignments a where a.quote_request_id = quote_requests.id)
+      returning id`;
     if (!ins.length) continue;
     free -= amount;
     prov.load += 1; // this pass's own assignments count toward capacity
@@ -225,6 +232,7 @@ export async function assignFromQuote(o: Orch, quoteRequestId: string) {
   const seg = segs.find((s) => s.id === q.segment_id)!;
   const nowSec = Math.floor(Date.now() / 1000);
   if (nowSec >= Number(q.quote_expiry) - 3) {
+    await abandonUnsentAssignments(o, job.id, 0);
     await o.sql`update quote_requests set state = 'EXPIRED' where id = ${q.id}`;
     await o.sql`update segments set state = 'RETRY_WAIT', updated_at = now() where id = ${seg.id} and state = 'ASSIGN_PENDING'`;
     return;
@@ -264,6 +272,29 @@ export async function assignFromQuote(o: Orch, quoteRequestId: string) {
     on conflict (segment_id, attempt_nonce) do nothing`;
   const intent = await o.agent.submit({ semanticKey: `assign:${job.chain_job_id}:${seg.idx}:${q.attempt_nonce}`, kind: "assign", jobId: job.id, to: o.settlement, data });
   return intent;
+}
+
+/**
+ * An assignment row is written just before its transaction is queued. If the process stopped in between, the row
+ * sits in CHAIN_PENDING with no transaction, holding the worker's capacity and the segment forever. Aevum never saw
+ * it, so it is removed and the segment goes back to waiting; the same attempt number is asked again.
+ */
+export async function abandonUnsentAssignments(o: Orch, jobId: string, minAgeSec = 90) {
+  const gone = await o.sql<{ id: string; segment_id: string; idx: number; attempt_nonce: bigint; core_start_sample: bigint; core_end_sample: bigint }[]>`
+    delete from assignments a using jobs j, segments s
+    where a.job_id = ${jobId} and j.id = a.job_id and s.id = a.segment_id and a.state = 'CHAIN_PENDING'
+      and a.created_at < now() - make_interval(secs => ${minAgeSec})
+      and not exists (select 1 from tx_intents t where t.semantic_key = 'assign:' || j.chain_job_id || ':' || s.idx || ':' || a.attempt_nonce)
+    returning a.id, a.segment_id, s.idx, a.attempt_nonce, s.core_start_sample, s.core_end_sample`;
+  for (const g of gone) {
+    await o.sql`update quote_requests set state = 'EXPIRED' where segment_id = ${g.segment_id} and attempt_nonce = ${g.attempt_nonce.toString()} and state = 'SIGNED'`;
+    await o.sql`update segments set state = 'RETRY_WAIT', updated_at = now() where id = ${g.segment_id} and state in ('ASSIGN_PENDING', 'RETRY_WAIT', 'PENDING')`;
+    await emit(o, jobId, "assignment.abandoned", `The assignment for ${rangeOf(g)} never reached Aevum because the service restarted. Nothing was reserved or paid; asking again.`, {
+      segmentIdx: g.idx,
+      nonce: g.attempt_nonce,
+    });
+  }
+  return gone.length;
 }
 
 /** Recovery: detect silent workers, never start a competing attempt before chain expiry, then expire on chain. */

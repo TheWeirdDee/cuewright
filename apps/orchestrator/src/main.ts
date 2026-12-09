@@ -20,27 +20,41 @@ export function buildOrch(env: NodeJS.ProcessEnv = process.env): Orch {
   return { cfg, sql, chain, relayer, agent, pool, settlement: getAddress(cfg.SETTLEMENT_ADDRESS), log };
 }
 
+/** Work started by the loops and not finished yet; shutdown waits for it so a restart doesn't cut a step in half. */
+const inFlight = new Set<Promise<unknown>>();
+
 /** Run a loop body on a fixed cadence without overlap; errors are logged, never fatal. */
 function every(ms: number, name: string, o: Orch, fn: () => Promise<unknown>) {
   let running = false;
   const t = setInterval(async () => {
-    if (running) return;
+    if (running || stopping) return;
     running = true;
-    try {
-      await fn();
-    } catch (e) {
-      o.log(`${name} failed`, { err: e instanceof Error ? e.message : String(e) });
-    } finally {
-      running = false;
-    }
+    const run = (async () => {
+      try {
+        await fn();
+      } catch (e) {
+        o.log(`${name} failed`, { err: e instanceof Error ? e.message : String(e) });
+      }
+    })();
+    inFlight.add(run);
+    await run;
+    inFlight.delete(run);
+    running = false;
   }, ms);
   return t;
 }
+
+let stopping = false;
 
 async function main() {
   const o = buildOrch();
   await migrate(o.sql, (m) => o.log(m));
   o.log("started", { relayer: o.relayer.address, agent: o.agent.address, pool: o.pool?.address ?? null, settlement: o.settlement });
+  // One orchestrator runs per deployment (README, Known constraints), so any outbox lock still held belongs to a
+  // process that is gone. Release it so interrupted work (a payment, an assignment) resumes now instead of after
+  // the lock times out, which can be longer than an assignment window.
+  const released = await o.sql`update outbox set locked_until = null where done_at is null and locked_until > now() returning id`;
+  if (released.length) o.log("released outbox locks from the previous process", { count: released.length });
   const onFinal = (row: Parameters<typeof applyEffect>[1], receipt: Parameters<typeof applyEffect>[2]) => applyEffect(o, row, receipt);
   const timers = [
     every(500, "outbox", o, () => drainOutbox(o)),
@@ -51,7 +65,12 @@ async function main() {
     }),
   ];
   const stop = async () => {
+    if (stopping) return;
+    stopping = true;
     timers.forEach(clearInterval);
+    // Let the current step finish (at most 20 s) so a restart doesn't stop between two writes.
+    await Promise.race([Promise.allSettled([...inFlight]), new Promise((r) => setTimeout(r, 20_000))]);
+    o.log("stopped", { unfinished: inFlight.size });
     await o.sql.end({ timeout: 5 });
     process.exit(0);
   };
