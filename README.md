@@ -2,7 +2,7 @@
 
 **Pay-per-segment subtitles, bought by an agent inside limits the owner signs, settled on QDay Aevum Testnet.**
 
-An owner signs one mandate: a spending cap, a most-per-segment price, the workers the agent may hire, how many attempts a segment gets, and when the authority ends. Cuewright's agent splits the recording into segments, buys each segment from a registered worker at a signed quote, and pays only for results an independent verifier accepts. If a worker stalls, the agent reassigns the segment and the stalled worker is never paid for it. Whatever isn't spent comes back to the owner when the job closes. Every payment, refund and reassignment is an Aevum transaction anyone can check.
+An owner signs one mandate: a spending cap, a most-per-segment price, the workers the agent may hire, how many attempts a segment gets, and when the authority ends. Cuewright's agent splits the recording into segments, buys each segment from a registered worker at a signed quote, and pays only for results that a separate verifier model operated by Cuewright accepts. If a worker stalls, the agent reassigns the segment and the stalled worker is never paid for it. Whatever isn't spent comes back to the owner when the job closes. Every payment, refund and reassignment is an Aevum transaction anyone can check.
 
 - Live site: **https://cuewright-six.vercel.app** (Aevum Testnet, test tUSD8 only, no real funds)
 - Try it without a wallet: [/demo](https://cuewright-six.vercel.app/demo) runs a real job from a labelled, server-held test wallet
@@ -10,7 +10,7 @@ An owner signs one mandate: a spending cap, a most-per-segment price, the worker
 
 | | |
 |---|---|
-| What's real | Real speech recognition (faster-whisper, pinned revisions) by two independently keyed workers; real tUSD8 transfers on Aevum; a verifier that re-transcribes with a different model; contracts verified on Blockscout. |
+| What's real | Real speech recognition (faster-whisper, pinned revisions) by two independently keyed workers; real tUSD8 transfers on Aevum; a separate verifier model operated by Cuewright that re-transcribes each section with a different model; contracts verified on Blockscout. |
 | What's self-hosted | QDay publishes no bundler, paymaster, x402 facilitator or ERC-8004 registry for Aevum. Cuewright runs a **self-hosted ERC-4337** bundler key against the canonical v0.7 EntryPoint, a **self-hosted x402 facilitator**, and a **self-deployed ERC-8004 reference registry**. They are labelled that way everywhere. |
 | What's not here | Mainnet, real money, fiat, a platform fee. |
 
@@ -185,6 +185,17 @@ Chain 44005 · RPC `https://rpc-test.qday.info` · Explorer `https://explorer-te
 | Audit trail | Every event is in `job_events` with its transaction hash; `make judge-verify` rebuilds the accounting from chain logs alone |
 | Key isolation | One key per role, encrypted V3 keystores locally, platform secrets when hosted; the agent key can't withdraw |
 
+### Who can stop what
+
+Four different "off switches" exist, and they stop different things.
+
+| Action | Who can do it | Where it is enforced | What stops | What keeps going |
+|---|---|---|---|---|
+| **Cancel the job** (`JobSettlement.cancel`) | The job's owner, from their own wallet | On chain | All further assignments and payments; the unspent budget is refunded in the same transaction | Sections already paid stay paid |
+| **Revoke the agent** (`JobSettlement.revoke`) | The job's owner | On chain | The agent can't assign or pay on this job again; the job pauses | Funds stay locked until the owner cancels or the job expires, then they're refunded |
+| **Revoke a session key** (`ScopedAccount.revokeSession`) | The smart account's owner | On chain (EntryPoint validation) | That key can't fund new jobs from the account (`AA24`) | Jobs it already funded keep running under their own mandates |
+| **Revoke an API key** (`DELETE /v1/api-keys/:id`) | A workspace member, signed in | Cuewright's API | That key can't read or draft jobs | Nothing on chain changes; an API key could never fund or pay anyway |
+
 The demo wallet is server-held and labelled as such on every screen; demo jobs are capped (`DEMO_MAX_CAP_ATOMIC`) and limited per day (`DEMO_DAILY_LIMIT`).
 
 ---
@@ -324,6 +335,8 @@ Every service validates its environment at start and refuses to run on a missing
 
 All on Aevum Testnet, all reproducible with the scripts above. Published runs, including the ones that went wrong, are on [/evidence](https://cuewright-six.vercel.app/evidence).
 
+**Reliability so far:** 3 of 5 published recovery runs finished every segment. The two that didn't (both on the first day, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 167 s, 286 s and 791 s from start to last payment; stall to replacement paid took 88–131 s, most of it the assignment's expiry window. Stalled workers were paid nothing in every run.
+
 | What | Result | Transactions |
 |---|---|---|
 | Hosted recovery run `run_ea9d006d6402` | 5/5 segments, worker A stalled on segment 2 and was replaced; 0.074529 tUSD8 paid, 0.075471 refunded; `judge-verify` passes | [replacement paid](https://explorer-test.qday.info/tx/0xf0c954765bddb8cb41b9537552af54cf43a7b20b24a569e0859b1bb62e8732ea) · [close](https://explorer-test.qday.info/tx/0x405f51ec9a9e04ab8575bd97696a0168dd673a49d113c50c909066dfdc13e01b) |
@@ -343,6 +356,8 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 - **x402 `exact` with EIP-3009 doesn't bind a payment to a URL.** The server binds the first valid payload to one order durably and refuses it anywhere else. The facilitator only settles to allowlisted recipients, so it can't be used as a free gas relay.
 - **ScopedAccount is minimal and unaudited.** One owner, session keys scoped to two contracts and five selectors, no upgradeability, no social recovery. Session spending is counted at validation, so a UserOp that validates but then reverts still uses limit (it fails safe).
 - **Verification is automatic.** A second, smaller model re-transcribes each segment and compares word error rate. It catches empty, wrong-language and garbage results, not subtle errors; the owner can reject a segment in review.
+- **Verification is a separate model, not a separate party.** The verifier is a separate verifier model operated by Cuewright with its own key. It is not an outside auditor.
+- **Open requirements for smart accounts.** A paymaster owned by the account holder (today gas comes from the account's EntryPoint deposit) and a pinned public bundler (today Cuewright's self-hosted bundler key submits `handleOps`). Smart-account funding is a developer integration (`make aa-session`, `ownerAccount` in `POST /v1/jobs`); the browser flow funds from a regular wallet.
 - **Single-instance core.** Rate limits and the facilitator's nonce queue live in one process.
 - **No WebSocket on Aevum's public RPC**, so the indexer polls.
 
