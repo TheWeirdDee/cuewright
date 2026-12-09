@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { JobEvent, JobSnapshot } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, ApiError, type JobEvent, type JobSnapshot } from "@/lib/api";
 import { jobHeadline, segmentViews, type SegmentView } from "@/lib/segments";
 import { range, timeOfDay, tusd8, txUrl } from "@/lib/format";
 import { SegmentTimeline } from "./timeline";
-import { Hash, Status } from "./ui";
+import { ErrorNote, Hash, Status } from "./ui";
 import { AuthorityPanel } from "./authority";
 
 const EVENT_TONE: Record<string, "paid" | "hold" | "fail" | "work" | "idle"> = {
@@ -38,6 +38,7 @@ export function JobView({
   downloads,
   verifyCommand,
   ownerControls = false,
+  cuesUrl,
 }: {
   job: JobSnapshot;
   events: JobEvent[];
@@ -46,6 +47,7 @@ export function JobView({
   downloads?: { srt: string; vtt: string } | null;
   verifyCommand?: string;
   ownerControls?: boolean;
+  cuesUrl?: string;
 }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
@@ -56,137 +58,345 @@ export function JobView({
   const [selected, setSelected] = useState<number | null>(null);
   const head = jobHeadline(job);
   const acc = job.accounting;
-  const paid = acc?.paid ?? "0";
   const payments = job.receipts.filter((r) => ["JobFunded", "SegmentSettled", "Refunded"].includes(r.event));
   const hero = job.attempts.find(
     (a) => a.state === "ACCEPTED" && job.attempts.some((b) => b.segmentIndex === a.segmentIndex && Number(b.nonce) < Number(a.nonce) && b.state === "EXPIRED"),
   );
   const done = job.status === "COMPLETE";
+  const total = job.segments.length;
+  const finished = job.segments.filter((s) => s.state === "SETTLED").length;
+  const waitingReview = job.segments.filter((s) => s.state === "REVIEW_REQUIRED").length;
+  const now_ = plainNow(job, views, finished, waitingReview);
+  const [showAllEvents, setShowAllEvents] = useState(false);
+  const shownEvents = showAllEvents ? events : events.slice(-8);
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-8">
-      {/* Top bar: file, status word, spend */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-line">
+    <div className="mx-auto max-w-[1320px] px-5 py-6 sm:py-8">
+      {/* What this job is and what is happening, in one sentence */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="eyebrow">{job.isDemo ? "Live testnet job" : "Caption job"}</p>
           <h1 className="text-h2 truncate mt-1">{job.title}</h1>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <Status tone={head.tone}>{head.word}</Status>
+            <span className="text-small text-ink-2" aria-live="polite">
+              {now_}
+            </span>
           </div>
         </div>
-        <div className="text-right">
-          <p className="eyebrow">Paid for accepted segments</p>
-          <p className="text-h2 mono !text-[24px] !leading-[30px] mt-1" aria-live="polite">
-            {tusd8(paid)} <span className="text-ink-3 text-body font-sans">of {tusd8(job.capAtomic)}</span>
-          </p>
-        </div>
+        {downloads ? (
+          <div className="flex flex-wrap gap-2">
+            <a className="btn btn-primary h-10" href={downloads.srt}>
+              Download SRT
+            </a>
+            <a className="btn btn-secondary h-10" href={downloads.vtt}>
+              Download VTT
+            </a>
+          </div>
+        ) : null}
       </div>
+
+      {/* The three answers: how much is finished, what it cost, what came back */}
+      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
+        <Tile k="Sections finished" v={`${finished} of ${total}`} sub={total ? <Progress value={finished / total} /> : null} />
+        <Tile k="Spent" v={tusd8(acc?.paid ?? "0")} sub={<span className="text-ink-3">of a {tusd8(job.capAtomic)} limit</span>} />
+        <Tile
+          k={done || job.status === "CANCELLED" || job.status === "EXPIRED" ? "Returned to you" : "Held for remaining work"}
+          v={done || job.status === "CANCELLED" || job.status === "EXPIRED" ? tusd8(acc?.refunded ?? "0") : tusd8(acc ? Math.max(0, Number(acc.funded) - Number(acc.paid) - Number(acc.refunded)) : 0)}
+          sub={<span className="text-ink-3">{acc ? "Locked in the settlement contract, not with Cuewright" : "Not funded yet"}</span>}
+        />
+        <Tile
+          k="Workers replaced"
+          v={String(job.attempts.filter((a) => a.state === "EXPIRED").length)}
+          sub={<span className="text-ink-3">Stalled work expires unpaid and goes to another worker</span>}
+        />
+      </dl>
+
+      {ownerControls && waitingReview > 0 ? <ReviewPanel jobId={job.id} /> : null}
 
       {done ? (
         <div className="panel p-5 mt-6 flex flex-wrap items-center justify-between gap-4" role="status">
           <Status tone="paid">
-            Your subtitles are ready. {tusd8(acc?.paid)} paid, {tusd8(acc?.refunded)} returned.
+            Your subtitles are ready. {tusd8(acc?.paid)} paid, {tusd8(acc?.refunded)} returned to your wallet.
           </Status>
-          <div className="flex flex-wrap gap-2">
-            {downloads ? (
-              <>
-                <a className="btn btn-primary h-10" href={downloads.srt}>
-                  Download SRT
-                </a>
-                <a className="btn btn-secondary h-10" href={downloads.vtt}>
-                  Download VTT
-                </a>
-              </>
-            ) : null}
-            <Link className="btn btn-secondary h-10" href={`#payments`}>
-              View receipts
-            </Link>
-            {hero?.settleTx ? (
-              <a className="btn btn-secondary h-10" href={txUrl(hero.settleTx)} target="_blank" rel="noreferrer">
-                Verify on-chain
-              </a>
-            ) : null}
-          </div>
+          {hero?.settleTx ? (
+            <a className="btn btn-secondary h-10" href={txUrl(hero.settleTx)} target="_blank" rel="noreferrer">
+              See the replacement payment on Aevum
+            </a>
+          ) : null}
         </div>
       ) : null}
 
-      {/* Spend bar */}
-      {acc ? <SpendBar acc={acc} cap={job.capAtomic} /> : null}
-      {acc ? <AuthorityPanel job={job} ownerControls={ownerControls} /> : null}
-
-      <section className="mt-8" aria-labelledby="segments-h">
-        <div className="flex items-baseline justify-between gap-4 mb-3">
-          <h2 id="segments-h" className="text-small font-medium">
-            Segments
-          </h2>
-          {job.isDemo ? (
-            <p className="text-small text-ink-2">
-              demo expiry {job.assignmentTtlSec} s per assignment
-            </p>
-          ) : null}
-        </div>
-        <SegmentTimeline views={views} durationMs={job.mediaDurationMs} peaks={peaks} selected={selected} onSelect={setSelected} ttlSec={job.assignmentTtlSec} />
-        {demo ? <DemoBar views={views} demo={demo} /> : null}
-      </section>
-
-      <div className="grid md:grid-cols-[1fr_1fr] gap-8 mt-10">
-        <section aria-labelledby="events-h">
-          <h2 id="events-h" className="text-small font-medium mb-3">
-            What happened
-          </h2>
-          <ol className="flex flex-col" aria-live="polite">
-            {events.length === 0 ? <li className="text-small text-ink-2">Nothing yet.</li> : null}
-            {events.map((e) => (
-              <li key={e.seq} className="flex gap-3 py-2.5 border-b border-line last:border-0">
-                <span className="mono text-ink-3 w-[66px] shrink-0 pt-0.5">{timeOfDay(e.created_at).slice(0, 8)}</span>
-                <div className="min-w-0">
-                  <Status tone={EVENT_TONE[e.type] ?? "idle"} className="!font-normal !text-ink">
-                    <span>{e.message}</span>
-                  </Status>
-                  {e.tx_hash ? (
-                    <div className="mt-0.5 pl-5">
-                      <Hash value={e.tx_hash} />
-                    </div>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section aria-labelledby="payments-h" id="payments">
-          <h2 id="payments-h" className="text-small font-medium mb-3">
-            Payments on Aevum
-          </h2>
-          {payments.length === 0 ? <p className="text-small text-ink-2">Receipts appear when the first segment is paid.</p> : null}
-          <ul className="flex flex-col">
-            {payments.map((r) => (
-              <li key={`${r.txHash}-${r.event}-${r.segmentIndex}`} className="flex items-center justify-between gap-3 py-2.5 border-b border-line last:border-0">
-                <div className="min-w-0">
-                  <p className="text-small">
-                    {r.event === "JobFunded"
-                      ? "Budget locked in the settlement contract"
-                      : r.event === "Refunded"
-                        ? "Unused budget returned to the owner"
-                        : `${r.provider ?? "Provider"} · segment ${(r.segmentIndex ?? 0) + 1}`}
-                  </p>
-                  <Hash value={r.txHash} />
-                </div>
-                <span className={`mono shrink-0 ${r.event === "SegmentSettled" ? "text-paid" : "text-ink-2"}`}>{tusd8(r.amountAtomic)}</span>
-              </li>
-            ))}
-          </ul>
-          {verifyCommand ? (
-            <div className="well p-4 mt-5">
-              <p className="text-small text-ink-2">Re-check this run against the chain without any key:</p>
-              <code className="mono block mt-1.5 break-all">{verifyCommand}</code>
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 mt-6 items-start">
+        <div className="min-w-0 flex flex-col gap-6">
+          <section className="panel p-5" aria-labelledby="segments-h">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+              <h2 id="segments-h" className="text-[16px] font-medium">
+                Sections of the recording
+              </h2>
+              <p className="text-small text-ink-3">Select a section to see who worked on it and what was paid.</p>
             </div>
+            <SegmentTimeline views={views} durationMs={job.mediaDurationMs} peaks={peaks} selected={selected} onSelect={setSelected} ttlSec={job.assignmentTtlSec} />
+            {demo ? <DemoBar views={views} demo={demo} /> : null}
+          </section>
+
+          <ResultsPanel job={job} cuesUrl={cuesUrl} finished={finished} views={views} />
+
+          {acc ? <AuthorityPanel job={job} ownerControls={ownerControls} /> : null}
+        </div>
+
+        <aside className="min-w-0 flex flex-col gap-6 lg:sticky lg:top-20">
+          {acc ? (
+            <section className="panel p-5" aria-labelledby="money-h">
+              <h2 id="money-h" className="text-[16px] font-medium">
+                Where the budget is
+              </h2>
+              <SpendBar acc={acc} cap={job.capAtomic} />
+            </section>
           ) : null}
-        </section>
+
+          <section className="panel p-5" aria-labelledby="payments-h" id="payments">
+            <h2 id="payments-h" className="text-[16px] font-medium mb-2">
+              Payments on Aevum
+            </h2>
+            {payments.length === 0 ? <p className="text-small text-ink-2">Receipts appear when the budget is locked.</p> : null}
+            <ul className="flex flex-col">
+              {payments.map((r) => (
+                <li key={`${r.txHash}-${r.event}-${r.segmentIndex}`} className="flex items-center justify-between gap-3 py-2.5 border-b border-line last:border-0">
+                  <div className="min-w-0">
+                    <p className="text-small">
+                      {r.event === "JobFunded"
+                        ? "Budget locked in the settlement contract"
+                        : r.event === "Refunded"
+                          ? "Unused budget returned to you"
+                          : `${r.provider ?? "Provider"} · section ${(r.segmentIndex ?? 0) + 1}`}
+                    </p>
+                    <Hash value={r.txHash} />
+                  </div>
+                  <span className={`mono shrink-0 ${r.event === "SegmentSettled" ? "text-paid" : "text-ink-2"}`}>{tusd8(r.amountAtomic)}</span>
+                </li>
+              ))}
+            </ul>
+            {verifyCommand ? (
+              <div className="well p-4 mt-4">
+                <p className="text-small text-ink-2">Re-check this run against the chain without any key:</p>
+                <code className="mono block mt-1.5 break-all">{verifyCommand}</code>
+              </div>
+            ) : null}
+          </section>
+
+          <section className="panel p-5" aria-labelledby="events-h">
+            <div className="flex items-baseline justify-between gap-3 mb-2">
+              <h2 id="events-h" className="text-[16px] font-medium">
+                Activity
+              </h2>
+              {events.length > 8 ? (
+                <button className="text-small text-ink-2 hover:text-ink" onClick={() => setShowAllEvents((v) => !v)}>
+                  {showAllEvents ? "Show latest" : `Show all ${events.length}`}
+                </button>
+              ) : null}
+            </div>
+            <ol className="flex flex-col" aria-live="polite">
+              {events.length === 0 ? <li className="text-small text-ink-2">Nothing yet.</li> : null}
+              {shownEvents.map((e) => (
+                <li key={e.seq} className="flex gap-3 py-2 border-b border-line last:border-0">
+                  <span className="mono text-ink-3 text-[12px] w-[58px] shrink-0 pt-0.5">{timeOfDay(e.created_at).slice(0, 8)}</span>
+                  <div className="min-w-0">
+                    <Status tone={EVENT_TONE[e.type] ?? "idle"} className="!font-normal !text-ink !text-[13px]">
+                      <span>{e.message}</span>
+                    </Status>
+                    {e.tx_hash ? (
+                      <div className="mt-0.5 pl-5">
+                        <Hash value={e.tx_hash} />
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </aside>
       </div>
 
       {selected !== null ? <SegmentDrawer view={views[selected]!} job={job} onClose={() => setSelected(null)} /> : null}
     </div>
+  );
+}
+
+/** One plain sentence: what is happening right now. */
+function plainNow(job: JobSnapshot, views: SegmentView[], finished: number, waitingReview: number): string {
+  const total = job.segments.length;
+  const missing = job.segments.filter((s) => s.state !== "SETTLED").map((s) => s.index + 1);
+  switch (job.status) {
+    case "COMPLETE":
+      return `Subtitles ready. All ${total} sections were transcribed, checked and paid.`;
+    case "CANCELLED":
+      return `Cancelled with ${finished} of ${total} sections finished. The unused budget went back to your wallet.`;
+    case "EXPIRED":
+      return `Stopped with ${finished} of ${total} sections finished.${missing.length ? ` Missing: section ${missing.join(", ")}.` : ""}`;
+    case "FUNDING_PENDING":
+      return "Waiting for Aevum to confirm the budget lock.";
+    case "QUOTED":
+    case "SIGNING":
+      return "Waiting for you to approve the budget in your wallet.";
+    case "PAUSED":
+      return job.pauseReason === "agent_revoked" ? "You revoked the agent. Nothing new is assigned or paid." : "Paused. Nothing new is assigned.";
+  }
+  if (waitingReview > 0) return `${waitingReview} ${waitingReview === 1 ? "section waits" : "sections wait"} for your approval below.`;
+  const stalled = views.find((v) => v.stalled);
+  if (stalled) return `A worker stopped on section ${stalled.segment.index + 1}. It expires unpaid and goes to another worker.`;
+  const working = views.filter((v) => v.tone === "work");
+  if (working.length) return `Transcribing section ${working.map((v) => v.segment.index + 1).join(", ")} of ${total}. ${finished} finished so far.`;
+  if (views.some((v) => v.segment.state === "RETRY_WAIT")) return `Finding a worker for the remaining sections. ${finished} of ${total} finished.`;
+  return `${finished} of ${total} sections finished.`;
+}
+
+function Tile({ k, v, sub }: { k: string; v: string; sub?: React.ReactNode }) {
+  return (
+    <div className="panel p-4 min-w-0">
+      <dt className="text-[12px] text-ink-3">{k}</dt>
+      <dd className="mono text-[22px] leading-7 mt-1 truncate">{v}</dd>
+      {sub ? <dd className="text-[12px] mt-1.5">{sub}</dd> : null}
+    </div>
+  );
+}
+
+function Progress({ value }: { value: number }) {
+  return (
+    <span className="block h-1.5 rounded-full bg-surface overflow-hidden mt-1" role="img" aria-label={`${Math.round(value * 100)}% finished`}>
+      <span className="block h-full bg-paid transition-[width] duration-[420ms]" style={{ width: `${Math.round(value * 100)}%` }} />
+    </span>
+  );
+}
+
+interface PendingReview {
+  resultId: string;
+  segmentIndex: number;
+  startMs: number;
+  endMs: number;
+  provider: string;
+  deadline: string;
+  cues: { startMs: number; endMs: number; text: string }[];
+}
+
+/** Reviewed jobs: each checked section waits for the owner, who must decide before the assignment expires. */
+function ReviewPanel({ jobId }: { jobId: string }) {
+  const q = useQuery({
+    queryKey: ["reviews", jobId],
+    queryFn: () => api<{ data: PendingReview[] }>(`/v1/jobs/${jobId}/reviews`).then((r) => r.data),
+    refetchInterval: 3000,
+  });
+  const [busy, setBusy] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const decide = async (idx: number, decision: "APPROVE" | "REJECT") => {
+    setBusy(idx);
+    setErr(null);
+    try {
+      await api(`/v1/jobs/${jobId}/segments/${idx}/review`, { method: "POST", json: { decision } });
+      await q.refetch();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Can't reach the server. Nothing was decided. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const items = q.data ?? [];
+  if (!items.length) return null;
+  return (
+    <section className="panel p-5 mt-6 border-hold/40" aria-labelledby="review-h">
+      <p className="eyebrow">Your approval</p>
+      <h2 id="review-h" className="text-[18px] font-medium mt-1">
+        {items.length} {items.length === 1 ? "section passed" : "sections passed"} the automatic checks and wait for you
+      </h2>
+      <p className="text-small text-ink-2 mt-1">
+        You chose to approve each section yourself. Approve to pay the worker; reject to hand the section to another worker. If you do nothing before the
+        timer ends, the assignment expires unpaid and the section is redone.
+      </p>
+      {err ? <div className="mt-3"><ErrorNote message={err} /></div> : null}
+      <div className="grid md:grid-cols-2 gap-4 mt-4">
+        {items.map((r) => {
+          const left = Math.max(0, Math.floor((new Date(r.deadline).getTime() - nowMs) / 1000));
+          return (
+            <article key={r.resultId} className="well p-4 flex flex-col">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-small font-medium">
+                  Section {r.segmentIndex + 1} <span className="mono text-ink-3">{range(r.startMs, r.endMs)}</span>
+                </p>
+                <span className={`mono text-small ${left < 60 ? "text-fail" : "text-hold"}`}>
+                  {left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "expired"}
+                </span>
+              </div>
+              <p className="text-[12px] text-ink-3 mt-0.5">Transcribed by {r.provider}</p>
+              <div className="mt-3 flex-1 max-h-[180px] overflow-y-auto text-small leading-6">
+                {r.cues.length ? r.cues.map((c, i) => <p key={i}>{c.text}</p>) : <p className="text-ink-3">The text isn&apos;t available to preview.</p>}
+              </div>
+              <div className="flex gap-2 mt-4">
+                <button className="btn btn-primary h-10" disabled={busy !== null || left === 0} onClick={() => void decide(r.segmentIndex, "APPROVE")}>
+                  {busy === r.segmentIndex ? "Saving…" : "Approve and pay"}
+                </button>
+                <button className="btn btn-secondary h-10" disabled={busy !== null || left === 0} onClick={() => void decide(r.segmentIndex, "REJECT")}>
+                  Reject
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** The subtitles themselves, or which sections are still missing. */
+function ResultsPanel({ job, cuesUrl, finished, views }: { job: JobSnapshot; cuesUrl?: string | undefined; finished: number; views: SegmentView[] }) {
+  const hasText = job.artifacts.some((a) => a.type === "JSON" || a.type === "SRT");
+  const q = useQuery({
+    queryKey: ["cues", job.id, job.artifacts.length],
+    queryFn: () => api<{ data: { original: { cues: { startMs: number; endMs: number; text: string }[] } | null } }>(cuesUrl!).then((r) => r.data.original?.cues ?? []),
+    enabled: !!cuesUrl && hasText,
+    staleTime: 30_000,
+  });
+  const total = job.segments.length;
+  const pending = views.filter((v) => v.segment.state !== "SETTLED");
+  return (
+    <section className="panel p-5" aria-labelledby="results-h">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="results-h" className="text-[16px] font-medium">
+          Subtitles
+        </h2>
+        <p className="text-small text-ink-3">
+          {finished === total ? "Every section is in." : `${finished} of ${total} sections are in. The file is built when all are paid.`}
+        </p>
+      </div>
+      {q.data && q.data.length ? (
+        <ol className="mt-3 max-h-[360px] overflow-y-auto divide-y divide-line">
+          {q.data.map((c, i) => (
+            <li key={i} className="flex gap-4 py-2">
+              <span className="mono text-[12px] text-ink-3 w-[92px] shrink-0 pt-0.5">{range(c.startMs, c.endMs)}</span>
+              <span className="text-small">{c.text}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <ul className="mt-3 grid sm:grid-cols-2 gap-2">
+          {views.map((v) => (
+            <li key={v.segment.index} className="well px-3 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-small">
+                Section {v.segment.index + 1} <span className="mono text-ink-3 text-[12px]">{range(v.segment.startMs, v.segment.endMs)}</span>
+              </span>
+              <Status tone={v.tone} className="!text-[12px]">{v.label}</Status>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pending.length && ["EXPIRED", "CANCELLED"].includes(job.status) ? (
+        <p className="text-small text-hold mt-3">Missing: section {pending.map((v) => v.segment.index + 1).join(", ")}. Nothing was paid for them.</p>
+      ) : null}
+    </section>
   );
 }
 
@@ -199,18 +409,18 @@ function SpendBar({ acc, cap }: { acc: NonNullable<JobSnapshot["accounting"]>; c
   ];
   const free = Math.max(0, Number(acc.funded) - Number(acc.paid) - Number(acc.reserved) - Number(acc.refunded));
   return (
-    <div className="mt-6">
+    <div className="mt-3">
       <div className="flex h-2 rounded-full overflow-hidden bg-surface" role="img" aria-label={`Of ${tusd8(acc.funded)}: ${parts.map((p) => `${p.label} ${tusd8(p.v)}`).join(", ")}, available ${tusd8(free)}`}>
         {parts.map((p) => (p.v > 0 ? <span key={p.key} className={`${p.cls} transition-[width] duration-[420ms]`} style={{ width: `${(p.v / total) * 100}%` }} /> : null))}
       </div>
-      <dl className="flex flex-wrap gap-x-6 gap-y-1 mt-2 text-small">
+      <dl className="flex flex-col gap-1.5 mt-3 text-small">
         {parts.map((p) => (
-          <div key={p.key} className="flex gap-1.5">
+          <div key={p.key} className="flex justify-between gap-3">
             <dt className="text-ink-2">{p.label}</dt>
             <dd className="mono">{tusd8(p.v)}</dd>
           </div>
         ))}
-        <div className="flex gap-1.5">
+        <div className="flex justify-between gap-3">
           <dt className="text-ink-2">Available for remaining work</dt>
           <dd className="mono">{tusd8(free)}</dd>
         </div>
@@ -224,12 +434,12 @@ function DemoBar({ views, demo }: { views: SegmentView[]; demo: DemoControls }) 
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <button className="btn btn-secondary h-10" disabled={!target || demo.busy} onClick={() => target && void demo.onInterrupt(target.segment.index)}>
-        Stall a demo worker
+        Pause Cuewright&apos;s test worker
       </button>
       <p className="text-small text-ink-2">
         {target
-          ? `Interrupts our own demo worker on ${range(target.segment.startMs, target.segment.endMs)}, on purpose. Inference and payments are real.`
-          : "Available while one of our demo workers is transcribing a segment."}
+          ? `Cuewright intentionally pauses its own test worker on ${range(target.segment.startMs, target.segment.endMs)} to show a replacement. Inference and payments are real.`
+          : "Available while one of Cuewright's own test workers is transcribing a section."}
       </p>
     </div>
   );

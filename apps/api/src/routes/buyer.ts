@@ -170,7 +170,8 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
         profile: body.profile,
         capAtomic: parseAtomic(body.capAtomic),
         providerIds: body.providerIds,
-        assignmentTtlSec: 120,
+        // A reviewed job waits for the owner after each check, so its assignments stay open long enough to approve.
+        assignmentTtlSec: body.profile === "reviewed" ? 600 : 120,
         deadlineMinutes: body.deadlineMinutes,
       });
       const approveUrl = `${ctx.cfg.APP_URL.replace(/\/$/, "")}/app/jobs/${res.id}/approve`;
@@ -338,6 +339,32 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     await ctx.sql`insert into job_events (job_id, type, actor, message, tx_hash) values (${job.id}, 'owner.action', 'owner',
       'Aevum hasn''t confirmed this yet. We''re checking before doing anything again.', ${txHash})`;
     return { data: { txHash } };
+  });
+
+  // Results that passed the automatic checks and wait for the owner (reviewed jobs), with their captions and the
+  // on-chain deadline after which the assignment expires unpaid and the section goes to another worker.
+  app.get("/v1/jobs/:id/reviews", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const rows = await ctx.sql<{ result_id: string; idx: number; core_start_sample: string; core_end_sample: string; object_key: string; provider: string; chain_deadline: string }[]>`
+      select r.id as result_id, s.idx, s.core_start_sample, s.core_end_sample, r.object_key, p.display_name as provider, a.chain_deadline
+      from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id join providers p on p.id = a.provider_id
+      where a.job_id = ${job.id} and r.state = 'REVIEW' and s.state = 'REVIEW_REQUIRED' order by s.idx`;
+    const data = await Promise.all(rows.map(async (r) => {
+      let cues: { startMs: number; endMs: number; text: string }[] = [];
+      try {
+        cues = (JSON.parse((await ctx.storage.get(r.object_key)).toString("utf8")) as { cues?: typeof cues }).cues ?? [];
+      } catch { /* result body unavailable; the owner can still decide from the job record */ }
+      return {
+        resultId: r.result_id,
+        segmentIndex: r.idx,
+        startMs: Math.round(Number(r.core_start_sample) / 16),
+        endMs: Math.round(Number(r.core_end_sample) / 16),
+        provider: r.provider,
+        deadline: new Date(Number(r.chain_deadline) * 1000).toISOString(),
+        cues,
+      };
+    }));
+    return { data };
   });
 
   app.post("/v1/jobs/:id/segments/:idx/review", async (req) => {
