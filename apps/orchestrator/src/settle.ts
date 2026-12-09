@@ -69,9 +69,12 @@ export async function applyReview(o: Orch, resultId: string, decision: "APPROVE"
     await o.sql`update segments set state = 'VALIDATING', updated_at = now() where job_id = ${r.job_id} and idx = ${r.idx} and state = 'REVIEW_REQUIRED'`;
     await emit(o, r.job_id, "review.approved", `You approved ${rangeOf(r)}. Sending it for payment.`, { segmentIdx: r.idx, actor: "owner" });
   } else {
-    await o.sql`update results set state = 'REJECTED' where id = ${resultId}`;
-    await o.sql`update assignments set state = 'REJECTED', failure_code = 'OWNER_REJECTED', updated_at = now() where id = ${r.assignment_id}`;
-    await o.sql`update segments set state = 'REJECTED', updated_at = now() where job_id = ${r.job_id} and idx = ${r.idx}`;
+    // Only the reviewed version is rejected; if it already moved on (expired, replaced), nothing else changes.
+    const done = await o.sql`update results set state = 'REJECTED' where id = ${resultId} and state = 'REVIEW' returning id`;
+    if (!done.length) return;
+    await o.sql`update assignments set state = 'REJECTED', failure_code = 'OWNER_REJECTED', updated_at = now()
+      where id = ${r.assignment_id} and state in ('ACTIVE', 'CLAIMED', 'DELIVERED')`;
+    await o.sql`update segments set state = 'REJECTED', updated_at = now() where job_id = ${r.job_id} and idx = ${r.idx} and state = 'REVIEW_REQUIRED'`;
     await emit(o, r.job_id, "review.rejected", `${rangeOf(r)} will go to another provider once the current assignment expires. Nothing was paid for the rejected version.`, { segmentIdx: r.idx, actor: "owner" });
   }
   const open = await o.sql`select 1 from segments where job_id = ${r.job_id} and state = 'REVIEW_REQUIRED'`;

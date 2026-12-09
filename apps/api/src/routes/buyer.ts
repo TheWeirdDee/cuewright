@@ -341,46 +341,94 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     return { data: { txHash } };
   });
 
-  // Results that passed the automatic checks and wait for the owner (reviewed jobs), with their captions and the
-  // on-chain deadline after which the assignment expires unpaid and the section goes to another worker.
+  // Results that passed the automatic checks and wait for the owner (reviewed jobs), with their captions, the
+  // commitment the owner approves, and the on-chain deadline after which the assignment expires unpaid and the
+  // section goes to another worker. Decisions from the last 15 minutes stay listed so the owner sees what followed.
   app.get("/v1/jobs/:id/reviews", async (req) => {
-    const { job } = await ownedJob(req, "jobs:read");
-    const rows = await ctx.sql<{ result_id: string; idx: number; core_start_sample: string; core_end_sample: string; object_key: string; provider: string; chain_deadline: string }[]>`
-      select r.id as result_id, s.idx, s.core_start_sample, s.core_end_sample, r.object_key, p.display_name as provider, a.chain_deadline
+    const { p, job } = await ownedJob(req, "jobs:read");
+    const [m] = await ctx.sql<{ media_id: string }[]>`select media_id from jobs where id = ${job.id}`;
+    // The owner listens to the section they're deciding on: a short-lived link to their own recording.
+    const audioUrl = m ? ctx.storage.sign(`media/${m.media_id}/normalized.wav`, `ws:${p.workspaceId}`, 900).url : null;
+    const rows = await ctx.sql<{
+      result_id: string; result_commitment: string; idx: number; core_start_sample: string; core_end_sample: string; object_key: string;
+      provider: string; chain_deadline: string; amount_atomic: string; attempt_nonce: string; a_state: string; r_state: string; s_state: string;
+      decision: "APPROVE" | "REJECT" | null; decided_at: Date | null;
+    }[]>`
+      select r.id as result_id, r.result_commitment, s.idx, s.core_start_sample, s.core_end_sample, r.object_key, p.display_name as provider,
+        a.chain_deadline, a.amount_atomic, a.attempt_nonce, a.state as a_state, r.state as r_state, s.state as s_state, v.decision, v.created_at as decided_at
       from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id join providers p on p.id = a.provider_id
-      where a.job_id = ${job.id} and r.state = 'REVIEW' and s.state = 'REVIEW_REQUIRED' order by s.idx`;
+      left join reviews v on v.result_id = r.id
+      where a.job_id = ${job.id}
+        and ((v.id is null and r.state = 'REVIEW' and s.state = 'REVIEW_REQUIRED') or (v.id is not null and v.created_at > now() - interval '15 minutes'))
+      order by s.idx, a.attempt_nonce`;
     const data = await Promise.all(rows.map(async (r) => {
-      let cues: { startMs: number; endMs: number; text: string }[] = [];
-      try {
-        cues = (JSON.parse((await ctx.storage.get(r.object_key)).toString("utf8")) as { cues?: typeof cues }).cues ?? [];
-      } catch { /* result body unavailable; the owner can still decide from the job record */ }
+      let cues: { startMs: number; endMs: number; text: string }[] | null = null;
+      if (!r.decision) {
+        try {
+          cues = (JSON.parse((await ctx.storage.get(r.object_key)).toString("utf8")) as { cues?: { startMs: number; endMs: number; text: string }[] }).cues ?? [];
+        } catch { /* text unavailable: the page disables approval and offers a retry */ }
+      }
+      const status = !r.decision
+        ? Number(r.chain_deadline) <= Date.now() / 1000 ? "EXPIRED" : "PENDING"
+        : r.decision === "REJECT" ? "REJECTED"
+        : r.a_state === "ACCEPTED" ? "PAID"
+        : ["EXPIRED", "REJECTED", "SUPERSEDED", "FAILED"].includes(r.a_state) ? "EXPIRED_UNPAID" : "APPROVED";
       return {
         resultId: r.result_id,
+        commitment: r.result_commitment,
         segmentIndex: r.idx,
+        attempt: Number(r.attempt_nonce),
         startMs: Math.round(Number(r.core_start_sample) / 16),
         endMs: Math.round(Number(r.core_end_sample) / 16),
         provider: r.provider,
+        amountAtomic: String(r.amount_atomic),
         deadline: new Date(Number(r.chain_deadline) * 1000).toISOString(),
-        cues,
+        status,
+        decidedAt: r.decided_at,
+        textAvailable: cues !== null,
+        cues: cues ?? [],
+        audioUrl,
       };
     }));
     return { data };
   });
 
+  // The owner decides on one specific result: the one whose text they saw, identified by its id and commitment.
+  // A replaced, expired or already-decided result is refused with a conflict, never redirected to a newer one.
   app.post("/v1/jobs/:id/segments/:idx/review", async (req) => {
     const { p, job } = await ownedJob(req, "jobs:write");
     const idx = Number((req.params as { idx: string }).idx);
-    const body = z.object({ decision: z.enum(["APPROVE", "REJECT"]), reason: z.string().max(500).optional() }).strict().parse(req.body);
-    const [r] = await ctx.sql<{ id: string; result_commitment: string }[]>`
-      select r.id, r.result_commitment from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id
-      where a.job_id = ${job.id} and s.idx = ${idx} and r.state = 'REVIEW' order by r.received_at desc limit 1`;
-    if (!r) throw new AppError("STATE_CONFLICT", "This segment has nothing waiting for review.");
-    await ctx.sql.begin(async (tx) => {
+    const body = z.object({
+      resultId: z.string().uuid(),
+      commitment: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+      decision: z.enum(["APPROVE", "REJECT"]),
+      reason: z.string().max(500).optional(),
+    }).strict().parse(req.body);
+    return ctx.sql.begin(async (tx) => {
+      const [r] = await tx<{ id: string; result_commitment: string; r_state: string; a_state: string; chain_deadline: string; s_idx: number; s_state: string; job_id: string }[]>`
+        select r.id, r.result_commitment, r.state as r_state, a.state as a_state, a.chain_deadline, s.idx as s_idx, s.state as s_state, a.job_id
+        from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id
+        where r.id = ${body.resultId} for update of r`;
+      if (!r || r.job_id !== job.id || r.s_idx !== idx) throw new AppError("NOT_FOUND", "This result isn't part of this section.");
+      const [prior] = await tx<{ decision: string }[]>`select decision from reviews where result_id = ${r.id}`;
+      if (prior) {
+        // A retried request (lost response, double click) gets the decision already recorded.
+        if (prior.decision === body.decision) return { data: { resultId: r.id, decision: prior.decision, recorded: false } };
+        throw new AppError("STATE_CONFLICT", `You already ${prior.decision === "APPROVE" ? "approved" : "rejected"} this version.`);
+      }
+      if (r.result_commitment.toLowerCase() !== body.commitment.toLowerCase() || r.r_state !== "REVIEW" || r.s_state !== "REVIEW_REQUIRED"
+        || ["EXPIRED", "REJECTED", "SUPERSEDED", "RELEASED", "FAILED", "ACCEPTED"].includes(r.a_state)) {
+        throw new AppError("STATE_CONFLICT", "This version changed. Review the current transcript before approving.");
+      }
+      // Payment needs the verifier's signature and a confirmed transaction before the assignment expires.
+      if (body.decision === "APPROVE" && Number(r.chain_deadline) <= Math.floor(Date.now() / 1000) + 15) {
+        throw new AppError("STATE_CONFLICT", "This assignment is about to expire, so it can't be paid. The section will go to another worker.");
+      }
       await tx`insert into reviews (result_id, reviewer_user_id, decision, reason, accepted_original_digest)
         values (${r.id}, ${p.userId!}, ${body.decision}, ${body.reason ?? null}, ${body.decision === "APPROVE" ? r.result_commitment : null})`;
       await tx`insert into outbox (kind, semantic_key, payload) values ('review.decided', ${`review:${r.id}`}, ${tx.json({ resultId: r.id, decision: body.decision })})`;
+      return { data: { resultId: r.id, decision: body.decision, recorded: true } };
     });
-    return { data: { ok: true } };
   });
 
   app.get("/v1/jobs/:id/artifacts", async (req) => {

@@ -103,7 +103,11 @@ export function JobView({
         <Tile
           k={done || job.status === "CANCELLED" || job.status === "EXPIRED" ? "Returned to you" : "Held for remaining work"}
           v={done || job.status === "CANCELLED" || job.status === "EXPIRED" ? tusd8(acc?.refunded ?? "0") : tusd8(acc ? Math.max(0, Number(acc.funded) - Number(acc.paid) - Number(acc.refunded)) : 0)}
-          sub={<span className="text-ink-3">{acc ? "Locked in the settlement contract, not with Cuewright" : "Not funded yet"}</span>}
+          sub={
+            <span className="text-ink-3">
+              {!acc ? "Not funded yet" : done || job.status === "CANCELLED" || job.status === "EXPIRED" ? "Sent back to your wallet when the job closed" : "Locked in the settlement contract, not with Cuewright"}
+            </span>
+          }
         />
         <Tile
           k="Workers replaced"
@@ -112,19 +116,15 @@ export function JobView({
         />
       </dl>
 
-      {ownerControls && waitingReview > 0 ? <ReviewPanel jobId={job.id} /> : null}
+      {ownerControls ? <ReviewPanel jobId={job.id} closed={["COMPLETE", "EXPIRED", "CANCELLED"].includes(job.status)} /> : null}
 
-      {done ? (
-        <div className="panel p-5 mt-6 flex flex-wrap items-center justify-between gap-4" role="status">
-          <Status tone="paid">
-            Your subtitles are ready. {tusd8(acc?.paid)} paid, {tusd8(acc?.refunded)} returned to your wallet.
-          </Status>
-          {hero?.settleTx ? (
-            <a className="btn btn-secondary h-10" href={txUrl(hero.settleTx)} target="_blank" rel="noreferrer">
-              See the replacement payment on Aevum
-            </a>
-          ) : null}
-        </div>
+      {done && hero?.settleTx ? (
+        <p className="text-small text-ink-2 mt-4">
+          A worker stalled on section {hero.segmentIndex + 1} and was replaced; the stalled attempt was never paid.{" "}
+          <a className="link" href={txUrl(hero.settleTx)} target="_blank" rel="noreferrer">
+            See the replacement payment on Aevum ↗
+          </a>
+        </p>
       ) : null}
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 mt-6 items-start">
@@ -269,80 +269,137 @@ function Progress({ value }: { value: number }) {
   );
 }
 
-interface PendingReview {
+interface ReviewItem {
   resultId: string;
+  commitment: string;
   segmentIndex: number;
+  attempt: number;
   startMs: number;
   endMs: number;
   provider: string;
+  amountAtomic: string;
   deadline: string;
+  status: "PENDING" | "EXPIRED" | "APPROVED" | "PAID" | "REJECTED" | "EXPIRED_UNPAID";
+  textAvailable: boolean;
   cues: { startMs: number; endMs: number; text: string }[];
+  audioUrl: string | null;
 }
 
-/** Reviewed jobs: each checked section waits for the owner, who must decide before the assignment expires. */
-function ReviewPanel({ jobId }: { jobId: string }) {
+const DECIDED: Record<Exclude<ReviewItem["status"], "PENDING">, { tone: "paid" | "hold" | "fail" | "work"; text: string }> = {
+  APPROVED: { tone: "work", text: "Approval submitted. Waiting for the payment to confirm on Aevum." },
+  PAID: { tone: "paid", text: "Payment confirmed on Aevum." },
+  REJECTED: { tone: "fail", text: "Rejected. Nothing was paid for this version; the section goes to another worker." },
+  EXPIRED: { tone: "fail", text: "Time ran out. This version won't be paid; the section goes to another worker." },
+  EXPIRED_UNPAID: { tone: "fail", text: "The assignment expired before payment. Nothing was paid; the section goes to another worker." },
+};
+
+/**
+ * Reviewed jobs: each checked section waits for the owner. A decision names the exact result shown (id and
+ * commitment); if a newer version arrived meanwhile, the server refuses and the panel shows the current one.
+ */
+function ReviewPanel({ jobId, closed }: { jobId: string; closed: boolean }) {
   const q = useQuery({
     queryKey: ["reviews", jobId],
-    queryFn: () => api<{ data: PendingReview[] }>(`/v1/jobs/${jobId}/reviews`).then((r) => r.data),
-    refetchInterval: 3000,
+    queryFn: () => api<{ data: ReviewItem[] }>(`/v1/jobs/${jobId}/reviews`).then((r) => r.data),
+    refetchInterval: closed ? false : 3000,
   });
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const decide = async (idx: number, decision: "APPROVE" | "REJECT") => {
-    setBusy(idx);
+  const decide = async (r: ReviewItem, decision: "APPROVE" | "REJECT") => {
+    if (busy) return;
+    setBusy(r.resultId);
     setErr(null);
     try {
-      await api(`/v1/jobs/${jobId}/segments/${idx}/review`, { method: "POST", json: { decision } });
-      await q.refetch();
+      await api(`/v1/jobs/${jobId}/segments/${r.segmentIndex}/review`, {
+        method: "POST",
+        json: { resultId: r.resultId, commitment: r.commitment, decision },
+      });
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Can't reach the server. Nothing was decided. Try again.");
+      setErr(e instanceof ApiError ? e.message : "Can't reach the server. Your decision may not have been saved; the list below shows the current state.");
     } finally {
+      await q.refetch();
       setBusy(null);
     }
   };
   const items = q.data ?? [];
   if (!items.length) return null;
+  const pending = items.filter((r) => r.status === "PENDING").length;
   return (
-    <section className="panel p-5 mt-6 border-hold/40" aria-labelledby="review-h">
+    <section className="panel p-5 mt-6" aria-labelledby="review-h">
       <p className="eyebrow">Your approval</p>
       <h2 id="review-h" className="text-[18px] font-medium mt-1">
-        {items.length} {items.length === 1 ? "section passed" : "sections passed"} the automatic checks and wait for you
+        {pending ? `${pending} ${pending === 1 ? "section waits" : "sections wait"} for you` : "Your recent decisions"}
       </h2>
       <p className="text-small text-ink-2 mt-1">
-        You chose to approve each section yourself. Approve to pay the worker; reject to hand the section to another worker. If you do nothing before the
-        timer ends, the assignment expires unpaid and the section is redone.
+        You chose to approve each section yourself. Read or listen, then approve to pay this worker for exactly this text, or reject to send the section
+        to another worker. Each worker&apos;s assignment lasts 10 minutes from when it started; if it runs out, this version isn&apos;t paid and the
+        section is redone.
       </p>
-      {err ? <div className="mt-3"><ErrorNote message={err} /></div> : null}
+      {err ? (
+        <div className="mt-3">
+          <ErrorNote message={err} />
+        </div>
+      ) : null}
       <div className="grid md:grid-cols-2 gap-4 mt-4">
         {items.map((r) => {
           const left = Math.max(0, Math.floor((new Date(r.deadline).getTime() - nowMs) / 1000));
+          const open = r.status === "PENDING" && left > 15;
+          const decided = r.status === "PENDING" ? (left > 15 ? null : DECIDED.EXPIRED) : DECIDED[r.status];
           return (
-            <article key={r.resultId} className="well p-4 flex flex-col">
+            <article key={r.resultId} className="well p-4 flex flex-col" aria-label={`Section ${r.segmentIndex + 1}, attempt ${r.attempt}`}>
               <div className="flex items-center justify-between gap-3">
                 <p className="text-small font-medium">
                   Section {r.segmentIndex + 1} <span className="mono text-ink-3">{range(r.startMs, r.endMs)}</span>
                 </p>
-                <span className={`mono text-small ${left < 60 ? "text-fail" : "text-hold"}`}>
-                  {left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "expired"}
-                </span>
+                {r.status === "PENDING" ? (
+                  <span className={`mono text-small ${left < 60 ? "text-fail" : "text-hold"}`} aria-label={`${Math.floor(left / 60)} minutes ${left % 60} seconds left`}>
+                    {left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "time ran out"}
+                  </span>
+                ) : null}
               </div>
-              <p className="text-[12px] text-ink-3 mt-0.5">Transcribed by {r.provider}</p>
-              <div className="mt-3 flex-1 max-h-[180px] overflow-y-auto text-small leading-6">
-                {r.cues.length ? r.cues.map((c, i) => <p key={i}>{c.text}</p>) : <p className="text-ink-3">The text isn&apos;t available to preview.</p>}
-              </div>
-              <div className="flex gap-2 mt-4">
-                <button className="btn btn-primary h-10" disabled={busy !== null || left === 0} onClick={() => void decide(r.segmentIndex, "APPROVE")}>
-                  {busy === r.segmentIndex ? "Saving…" : "Approve and pay"}
-                </button>
-                <button className="btn btn-secondary h-10" disabled={busy !== null || left === 0} onClick={() => void decide(r.segmentIndex, "REJECT")}>
-                  Reject
-                </button>
-              </div>
+              <p className="text-[12px] text-ink-3 mt-0.5">
+                {r.provider} · attempt {r.attempt} · {tusd8(r.amountAtomic)} if approved
+              </p>
+              {r.status === "PENDING" && r.audioUrl ? (
+                <audio className="w-full mt-3 h-9" controls preload="none" src={`${r.audioUrl}#t=${(r.startMs / 1000).toFixed(2)},${(r.endMs / 1000).toFixed(2)}`}>
+                  Your browser can&apos;t play this recording.
+                </audio>
+              ) : null}
+              {r.status === "PENDING" ? (
+                <div className="mt-3 flex-1 max-h-[180px] overflow-y-auto text-small leading-6">
+                  {r.textAvailable ? (
+                    r.cues.length ? r.cues.map((c, i) => <p key={i}>{c.text}</p>) : <p className="text-ink-3">The worker returned no speech for this section.</p>
+                  ) : (
+                    <p className="text-ink-3">
+                      The text couldn&apos;t be loaded, so it can&apos;t be approved yet.{" "}
+                      <button className="link" onClick={() => void q.refetch()}>
+                        Try again
+                      </button>
+                    </p>
+                  )}
+                </div>
+              ) : null}
+              {decided ? (
+                <div className="mt-3">
+                  <Status tone={decided.tone} className="!font-normal !text-[13px]">
+                    {decided.text}
+                  </Status>
+                </div>
+              ) : (
+                <div className="flex gap-2 mt-4">
+                  <button className="btn btn-primary h-10" disabled={!open || !r.textAvailable || busy !== null} onClick={() => void decide(r, "APPROVE")}>
+                    {busy === r.resultId ? "Saving…" : "Approve and pay"}
+                  </button>
+                  <button className="btn btn-secondary h-10" disabled={!open || busy !== null} onClick={() => void decide(r, "REJECT")}>
+                    Reject
+                  </button>
+                </div>
+              )}
             </article>
           );
         })}
