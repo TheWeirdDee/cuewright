@@ -1,0 +1,1605 @@
+{
+  "summary": {
+    "createdAt": "2026-12-09T15:52:46+00:00",
+    "dataset": {
+      "name": "LibriSpeech ASR corpus",
+      "source": "https://www.openslr.org/12",
+      "license": "CC BY 4.0",
+      "subsets": [
+        "test-clean",
+        "test-other"
+      ],
+      "selection": "first 1 utterance(s) by ID for every speaker"
+    },
+    "model": {
+      "id": "Systran/faster-whisper-base",
+      "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+      "computeType": "int8",
+      "decoding": "beam 5, word timestamps, no VAD, no previous-text conditioning, language en"
+    },
+    "machine": "Windows AMD64 Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+    "normalization": {
+      "strict": "lowercase, hyphens to spaces, punctuation removed, apostrophes kept",
+      "normalized": "strict + Mr/Mrs/Dr spelled out + integers spelled out (LibriSpeech references spell both)"
+    },
+    "results": {
+      "test-clean": {
+        "strict": {
+          "utterances": 40,
+          "refWords": 943,
+          "edits": 50,
+          "wer": 0.053,
+          "sub": 41,
+          "del": 6,
+          "ins": 3
+        },
+        "normalized": {
+          "utterances": 40,
+          "refWords": 943,
+          "edits": 44,
+          "wer": 0.0467,
+          "sub": 38,
+          "del": 2,
+          "ins": 4
+        }
+      },
+      "test-other": {
+        "strict": {
+          "utterances": 33,
+          "refWords": 581,
+          "edits": 60,
+          "wer": 0.1033,
+          "sub": 47,
+          "del": 3,
+          "ins": 10
+        },
+        "normalized": {
+          "utterances": 33,
+          "refWords": 581,
+          "edits": 59,
+          "wer": 0.1015,
+          "sub": 46,
+          "del": 3,
+          "ins": 10
+        }
+      }
+    },
+    "audioSeconds": 582.2,
+    "inferenceSeconds": 255.3
+  },
+  "utterances": [
+    {
+      "subset": "test-clean",
+      "utterance": "61-70968-0000",
+      "speaker": "61",
+      "seconds": 4.91,
+      "inferenceMs": 2866,
+      "reference": "HE BEGAN A CONFUSED COMPLAINT AGAINST THE WIZARD WHO HAD VANISHED BEHIND THE CURTAIN ON THE LEFT",
+      "hypothesis": "He began a confused complaint against the wizard who had vanished behind the curtain on the left.",
+      "strict": {
+        "refWords": 17,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 17,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "121-121726-0000",
+      "speaker": "121",
+      "seconds": 8.46,
+      "inferenceMs": 4553,
+      "reference": "ALSO A POPULAR CONTRIVANCE WHEREBY LOVE MAKING MAY BE SUSPENDED BUT NOT STOPPED DURING THE PICNIC SEASON",
+      "hypothesis": "Also a popular contrivance, whereby lovemaking may be suspended, but not stopped during the technique season.",
+      "strict": {
+        "refWords": 17,
+        "sub": 2,
+        "del": 1,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 17,
+        "sub": 2,
+        "del": 1,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "237-126133-0000",
+      "speaker": "237",
+      "seconds": 13.29,
+      "inferenceMs": 4438,
+      "reference": "HERE SHE WOULD STAY COMFORTED AND SOOTHED AMONG THE LOVELY PLANTS AND RICH EXOTICS REJOICING THE HEART OF OLD TURNER THE GARDENER WHO SINCE POLLY'S FIRST RAPTUROUS ENTRANCE HAD TAKEN HER INTO HIS GOOD GRACES FOR ALL TIME",
+      "hypothesis": "Here she would stay, comforted and soothe among the lovely plants and rich exotics, rejoicing the heart of old Turner the Gardener, who since Paulie's first rapturous entrance, had taken her into his good graces for all time.",
+      "strict": {
+        "refWords": 38,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 38,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "260-123286-0000",
+      "speaker": "260",
+      "seconds": 7.04,
+      "inferenceMs": 2917,
+      "reference": "SATURDAY AUGUST FIFTEENTH THE SEA UNBROKEN ALL ROUND NO LAND IN SIGHT",
+      "hypothesis": "Saturday, August 15th. The sea unbroken all-round. No land in sight.",
+      "strict": {
+        "refWords": 12,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 12,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "672-122797-0000",
+      "speaker": "672",
+      "seconds": 4.07,
+      "inferenceMs": 3344,
+      "reference": "OUT IN THE WOODS STOOD A NICE LITTLE FIR TREE",
+      "hypothesis": "out in the woods to the nice little fir tree.",
+      "strict": {
+        "refWords": 10,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 10,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "908-157963-0000",
+      "speaker": "908",
+      "seconds": 12.62,
+      "inferenceMs": 6048,
+      "reference": "TO FADE AWAY LIKE MORNING BEAUTY FROM HER MORTAL DAY DOWN BY THE RIVER OF ADONA HER SOFT VOICE IS HEARD AND THUS HER GENTLE LAMENTATION FALLS LIKE MORNING DEW",
+      "hypothesis": "to fade away like morning beauty from her mortal day. Down by the river of Adana, her soft voice is heard, and thus her gentle lamentation falls like morning dew.",
+      "strict": {
+        "refWords": 30,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 30,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1089-134686-0000",
+      "speaker": "1089",
+      "seconds": 10.44,
+      "inferenceMs": 3060,
+      "reference": "HE HOPED THERE WOULD BE STEW FOR DINNER TURNIPS AND CARROTS AND BRUISED POTATOES AND FAT MUTTON PIECES TO BE LADLED OUT IN THICK PEPPERED FLOUR FATTENED SAUCE",
+      "hypothesis": "He hoped there would be stew for dinner, turnips and carrots and bruised potatoes and fat mutton pieces to be ladled out in thick, peppered flour, fat and sauce.",
+      "strict": {
+        "refWords": 28,
+        "sub": 1,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 28,
+        "sub": 1,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1188-133604-0000",
+      "speaker": "1188",
+      "seconds": 10.72,
+      "inferenceMs": 2665,
+      "reference": "YOU WILL FIND ME CONTINUALLY SPEAKING OF FOUR MEN TITIAN HOLBEIN TURNER AND TINTORET IN ALMOST THE SAME TERMS",
+      "hypothesis": "You will find me continually speaking of four men, Titian, Holbein, Turner, and Tintaret in almost the same terms.",
+      "strict": {
+        "refWords": 19,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 19,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1221-135766-0000",
+      "speaker": "1221",
+      "seconds": 12.44,
+      "inferenceMs": 3287,
+      "reference": "HOW STRANGE IT SEEMED TO THE SAD WOMAN AS SHE WATCHED THE GROWTH AND THE BEAUTY THAT BECAME EVERY DAY MORE BRILLIANT AND THE INTELLIGENCE THAT THREW ITS QUIVERING SUNSHINE OVER THE TINY FEATURES OF THIS CHILD",
+      "hypothesis": "How strange it seemed to the sad woman, as she watched the growth and the beauty that became every day more brilliant, and the intelligence that threw its quivering sunshine over the tiny features of this child.",
+      "strict": {
+        "refWords": 37,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 37,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1284-1180-0000",
+      "speaker": "1284",
+      "seconds": 8.12,
+      "inferenceMs": 3583,
+      "reference": "HE WORE BLUE SILK STOCKINGS BLUE KNEE PANTS WITH GOLD BUCKLES A BLUE RUFFLED WAIST AND A JACKET OF BRIGHT BLUE BRAIDED WITH GOLD",
+      "hypothesis": "He wore blue silk stockings, blue knee pants with gold buckles, a blue ruffled waist and a jacket of bright blue braided with gold.",
+      "strict": {
+        "refWords": 24,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 24,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1320-122612-0000",
+      "speaker": "1320",
+      "seconds": 13.48,
+      "inferenceMs": 4332,
+      "reference": "SINCE THE PERIOD OF OUR TALE THE ACTIVE SPIRIT OF THE COUNTRY HAS SURROUNDED IT WITH A BELT OF RICH AND THRIVING SETTLEMENTS THOUGH NONE BUT THE HUNTER OR THE SAVAGE IS EVER KNOWN EVEN NOW TO PENETRATE ITS WILD RECESSES",
+      "hypothesis": "Since the period of our tale, the active spirit of the country has surrounded it with a belt of rich and thriving settlements, though none but the hunter or the savage is ever known even now to penetrate its wild recesses.",
+      "strict": {
+        "refWords": 41,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 41,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1580-141083-0000",
+      "speaker": "1580",
+      "seconds": 8.94,
+      "inferenceMs": 3118,
+      "reference": "I WILL ENDEAVOUR IN MY STATEMENT TO AVOID SUCH TERMS AS WOULD SERVE TO LIMIT THE EVENTS TO ANY PARTICULAR PLACE OR GIVE A CLUE AS TO THE PEOPLE CONCERNED",
+      "hypothesis": "I will endeavor in my statement to avoid such terms as would serve to limit the events to any particular place or give a clue as to the people concerned.",
+      "strict": {
+        "refWords": 30,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 30,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "1995-1826-0000",
+      "speaker": "1995",
+      "seconds": 9.48,
+      "inferenceMs": 3068,
+      "reference": "IN THE DEBATE BETWEEN THE SENIOR SOCIETIES HER DEFENCE OF THE FIFTEENTH AMENDMENT HAD BEEN NOT ONLY A NOTABLE BIT OF REASONING BUT DELIVERED WITH REAL ENTHUSIASM",
+      "hypothesis": "In the debate between the senior societies, her defense of the 15th Amendment had been not only a notable bit of reasoning but delivered with real enthusiasm.",
+      "strict": {
+        "refWords": 27,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 27,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "2094-142345-0000",
+      "speaker": "2094",
+      "seconds": 22.57,
+      "inferenceMs": 13224,
+      "reference": "IT IS A VERY FINE OLD PLACE OF RED BRICK SOFTENED BY A PALE POWDERY LICHEN WHICH HAS DISPERSED ITSELF WITH HAPPY IRREGULARITY SO AS TO BRING THE RED BRICK INTO TERMS OF FRIENDLY COMPANIONSHIP WITH THE LIMESTONE ORNAMENTS SURROUNDING THE THREE GABLES THE WINDOWS AND THE DOOR PLACE",
+      "hypothesis": "It is a very fine old place of red brick, softened by a pale, powdery lichen, which has dispersed itself with happy irregularity, so as to bring the red brick into terms of friendly companionship with the limestone ornaments surrounding the three gables, the windows, and the door place.",
+      "strict": {
+        "refWords": 49,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 49,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "2300-131720-0000",
+      "speaker": "2300",
+      "seconds": 5.08,
+      "inferenceMs": 2443,
+      "reference": "THE PARIS PLANT LIKE THAT AT THE CRYSTAL PALACE WAS A TEMPORARY EXHIBIT",
+      "hypothesis": "The Paris plant, like that of the Crystal Palace, was a temporary exhibit.",
+      "strict": {
+        "refWords": 13,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 13,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "2830-3979-0000",
+      "speaker": "2830",
+      "seconds": 6.12,
+      "inferenceMs": 3003,
+      "reference": "WE WANT YOU TO HELP US PUBLISH SOME LEADING WORK OF LUTHER'S FOR THE GENERAL AMERICAN MARKET WILL YOU DO IT",
+      "hypothesis": "We want you to help us publish some leading work of Luther's for the general American market. Will you do it?",
+      "strict": {
+        "refWords": 21,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 21,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "2961-960-0000",
+      "speaker": "2961",
+      "seconds": 27.18,
+      "inferenceMs": 7911,
+      "reference": "HE PASSES ABRUPTLY FROM PERSONS TO IDEAS AND NUMBERS AND FROM IDEAS AND NUMBERS TO PERSONS FROM THE HEAVENS TO MAN FROM ASTRONOMY TO PHYSIOLOGY HE CONFUSES OR RATHER DOES NOT DISTINGUISH SUBJECT AND OBJECT FIRST AND FINAL CAUSES AND IS DREAMING OF GEOMETRICAL FIGURES LOST IN A FLUX OF SENSE",
+      "hypothesis": "He passes abruptly from persons to ideas and numbers, and from ideas and numbers to persons, from the heavens to man, from astronomy to physiology. He confuses, or rather does not distinguish, subject and object, first and final causes, and is dreaming of geometrical figures lost in a flux of sense.",
+      "strict": {
+        "refWords": 51,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 51,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "3570-5694-0000",
+      "speaker": "3570",
+      "seconds": 12.09,
+      "inferenceMs": 3647,
+      "reference": "BUT ALREADY AT A POINT IN ECONOMIC EVOLUTION FAR ANTEDATING THE EMERGENCE OF THE LADY SPECIALISED CONSUMPTION OF GOODS AS AN EVIDENCE OF PECUNIARY STRENGTH HAD BEGUN TO WORK OUT IN A MORE OR LESS ELABORATE SYSTEM",
+      "hypothesis": "But already at a point in economic evolution, far-antidating the emergence of the lady, specialized consumption of goods as an evidence of pecuniary strength had begun to work out in a more or less elaborate system.",
+      "strict": {
+        "refWords": 37,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 37,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "3575-170457-0000",
+      "speaker": "3575",
+      "seconds": 8.23,
+      "inferenceMs": 2515,
+      "reference": "AND OFTEN HAS MY MOTHER SAID WHILE ON HER LAP I LAID MY HEAD SHE FEARED FOR TIME I WAS NOT MADE BUT FOR ETERNITY",
+      "hypothesis": "And often has my mother said, while on her lap I laid my head. She feared for time I was not made, but for eternity.",
+      "strict": {
+        "refWords": 25,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 25,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "3729-6852-0000",
+      "speaker": "3729",
+      "seconds": 11.17,
+      "inferenceMs": 2885,
+      "reference": "TO CELEBRATE THE ARRIVAL OF HER SON SILVIA GAVE A SPLENDID SUPPER TO WHICH SHE HAD INVITED ALL HER RELATIVES AND IT WAS A GOOD OPPORTUNITY FOR ME TO MAKE THEIR ACQUAINTANCE",
+      "hypothesis": "To celebrate the arrival of her son, Sylvia gave a splendid supper to which she had invited all her relatives, and it was a good opportunity for me to make their acquaintance.",
+      "strict": {
+        "refWords": 32,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 32,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "4077-13751-0000",
+      "speaker": "4077",
+      "seconds": 9.56,
+      "inferenceMs": 2605,
+      "reference": "ON THE SIXTH OF APRIL EIGHTEEN THIRTY THE CHURCH OF JESUS CHRIST OF LATTER DAY SAINTS WAS FORMALLY ORGANIZED AND THUS TOOK ON A LEGAL EXISTENCE",
+      "hypothesis": "On 6 April, 1830, the Church of Jesus Christ of Latter-day Saints was formerly organized and thus took on a legal existence.",
+      "strict": {
+        "refWords": 26,
+        "sub": 3,
+        "del": 3,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 26,
+        "sub": 6,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "4446-2271-0000",
+      "speaker": "4446",
+      "seconds": 3.5,
+      "inferenceMs": 2473,
+      "reference": "MAINHALL LIKED ALEXANDER BECAUSE HE WAS AN ENGINEER",
+      "hypothesis": "Main hall light Alexander because he was an engineer.",
+      "strict": {
+        "refWords": 8,
+        "sub": 2,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 8,
+        "sub": 2,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "4507-16021-0000",
+      "speaker": "4507",
+      "seconds": 2.59,
+      "inferenceMs": 3012,
+      "reference": "CHAPTER ONE ORIGIN",
+      "hypothesis": "Chapter 1, Origin.",
+      "strict": {
+        "refWords": 3,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 3,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "4970-29093-0000",
+      "speaker": "4970",
+      "seconds": 3.03,
+      "inferenceMs": 4790,
+      "reference": "YOU'LL NEVER DIG IT OUT OF THE ASTOR LIBRARY",
+      "hypothesis": "You'll never dig it out of the Aster library.",
+      "strict": {
+        "refWords": 9,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "4992-23283-0000",
+      "speaker": "4992",
+      "seconds": 6.64,
+      "inferenceMs": 3740,
+      "reference": "BUT THE MORE FORGETFULNESS HAD THEN PREVAILED THE MORE POWERFUL WAS THE FORCE OF REMEMBRANCE WHEN SHE AWOKE",
+      "hypothesis": "But the more forgetfulness had then prevailed, the more powerful was the force of remembrance when she awoke.",
+      "strict": {
+        "refWords": 18,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 18,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "5105-28233-0000",
+      "speaker": "5105",
+      "seconds": 4.51,
+      "inferenceMs": 2850,
+      "reference": "LENGTH OF SERVICE FOURTEEN YEARS THREE MONTHS AND FIVE DAYS",
+      "hypothesis": "length of service, 14 years, 3 months, and 5 days.",
+      "strict": {
+        "refWords": 10,
+        "sub": 3,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 10,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "5142-33396-0000",
+      "speaker": "5142",
+      "seconds": 2.0,
+      "inferenceMs": 2966,
+      "reference": "AT ANOTHER TIME HARALD ASKED",
+      "hypothesis": "At another time, Harold asked,",
+      "strict": {
+        "refWords": 5,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 5,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "5639-40744-0000",
+      "speaker": "5639",
+      "seconds": 15.77,
+      "inferenceMs": 6880,
+      "reference": "ELEVEN O'CLOCK HAD STRUCK IT WAS A FINE CLEAR NIGHT THEY WERE THE ONLY PERSONS ON THE ROAD AND THEY SAUNTERED LEISURELY ALONG TO AVOID PAYING THE PRICE OF FATIGUE FOR THE RECREATION PROVIDED FOR THE TOLEDANS IN THEIR VALLEY OR ON THE BANKS OF THEIR RIVER",
+      "hypothesis": "Eleven o'clock had struck. It was a fine-clear night. There were the only persons on the road, and they santed leisurely along, to avoid paying the price of fatigue for the recreation provided for the Toledans in the valley or on the banks of their river.",
+      "strict": {
+        "refWords": 47,
+        "sub": 3,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 47,
+        "sub": 3,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "5683-32865-0000",
+      "speaker": "5683",
+      "seconds": 2.19,
+      "inferenceMs": 2995,
+      "reference": "YOU KNOW CAPTAIN LAKE",
+      "hypothesis": "You know Captain Leak?",
+      "strict": {
+        "refWords": 4,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 4,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "6829-68769-0000",
+      "speaker": "6829",
+      "seconds": 11.7,
+      "inferenceMs": 5720,
+      "reference": "KENNETH AND BETH REFRAINED FROM TELLING THE OTHER GIRLS OR UNCLE JOHN OF OLD WILL ROGERS'S VISIT BUT THEY GOT MISTER WATSON IN THE LIBRARY AND QUESTIONED HIM CLOSELY ABOUT THE PENALTY FOR FORGING A CHECK",
+      "hypothesis": "Kenneth and Beth refrained from telling the other girls or Uncle John of Old Will Rogers' visit, but they got Mr. Watson in the library and questioned him closely about the penalty for forging a check.",
+      "strict": {
+        "refWords": 36,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 36,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "6930-75918-0000",
+      "speaker": "6930",
+      "seconds": 3.5,
+      "inferenceMs": 3318,
+      "reference": "CONCORD RETURNED TO ITS PLACE AMIDST THE TENTS",
+      "hypothesis": "Concorde returned to its place amidst the tents.",
+      "strict": {
+        "refWords": 8,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 8,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "7021-79730-0000",
+      "speaker": "7021",
+      "seconds": 2.44,
+      "inferenceMs": 3303,
+      "reference": "THE THREE MODES OF MANAGEMENT",
+      "hypothesis": "The three modes of management.",
+      "strict": {
+        "refWords": 5,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 5,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "7127-75946-0000",
+      "speaker": "7127",
+      "seconds": 19.48,
+      "inferenceMs": 5816,
+      "reference": "AT THE CONCLUSION OF THE BANQUET WHICH WAS SERVED AT FIVE O'CLOCK THE KING ENTERED HIS CABINET WHERE HIS TAILORS WERE AWAITING HIM FOR THE PURPOSE OF TRYING ON THE CELEBRATED COSTUME REPRESENTING SPRING WHICH WAS THE RESULT OF SO MUCH IMAGINATION AND HAD COST SO MANY EFFORTS OF THOUGHT TO THE DESIGNERS AND ORNAMENT WORKERS OF THE COURT",
+      "hypothesis": "At the conclusion of the banquet, which was served at five o'clock, the King entered his cabinet, where his tailors were awaiting him for the purpose of trying on the celebrated costume representing spring, which was the result of so much imagination and had cost so many efforts of thought to the designers and ornament workers of the court.",
+      "strict": {
+        "refWords": 59,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 59,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "7176-88083-0000",
+      "speaker": "7176",
+      "seconds": 5.7,
+      "inferenceMs": 2214,
+      "reference": "ALL ABOUT HIM WAS A TUMULT OF BRIGHT AND BROKEN COLOR SCATTERED IN BROAD SPLASHES",
+      "hypothesis": "All about him was a tumult of bright and broken color scattered in broad splashes.",
+      "strict": {
+        "refWords": 15,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 15,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "7729-102255-0000",
+      "speaker": "7729",
+      "seconds": 3.29,
+      "inferenceMs": 1962,
+      "reference": "THE BOGUS LEGISLATURE NUMBERED THIRTY SIX MEMBERS",
+      "hypothesis": "The bogus legislature numbered 36 members.",
+      "strict": {
+        "refWords": 7,
+        "sub": 1,
+        "del": 1,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 7,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "8224-274381-0000",
+      "speaker": "8224",
+      "seconds": 17.74,
+      "inferenceMs": 4347,
+      "reference": "THOUGH THROWN INTO PRISON FOR THIS ENTERPRISE AND DETAINED SOME TIME HE WAS NOT DISCOURAGED BUT STILL CONTINUED BY HIS COUNTENANCE AND PROTECTION TO INFUSE SPIRIT INTO THE DISTRESSED ROYALISTS",
+      "hypothesis": "Though thrown into prison for this enterprise and detained some time, he was not discouraged, but still continued by his countenance and protection to infuse spirit into the distressed Royalists.",
+      "strict": {
+        "refWords": 30,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 30,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "8230-279154-0000",
+      "speaker": "8230",
+      "seconds": 8.8,
+      "inferenceMs": 2526,
+      "reference": "THE ANALYSIS OF KNOWLEDGE WILL OCCUPY US UNTIL THE END OF THE THIRTEENTH LECTURE AND IS THE MOST DIFFICULT PART OF OUR WHOLE ENTERPRISE",
+      "hypothesis": "The analysis of knowledge will occupy us until the end of the 13th lecture, and is the most difficult part of our whole enterprise.",
+      "strict": {
+        "refWords": 24,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 24,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "8455-210777-0000",
+      "speaker": "8455",
+      "seconds": 8.74,
+      "inferenceMs": 2323,
+      "reference": "I REMAINED THERE ALONE FOR MANY HOURS BUT I MUST ACKNOWLEDGE THAT BEFORE I LEFT THE CHAMBERS I HAD GRADUALLY BROUGHT MYSELF TO LOOK AT THE MATTER IN ANOTHER LIGHT",
+      "hypothesis": "I remained there alone for many hours, but I must acknowledge that before I left the chambers, I had gradually brought myself to look at the matter in another light.",
+      "strict": {
+        "refWords": 30,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 30,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "8463-287645-0000",
+      "speaker": "8463",
+      "seconds": 4.73,
+      "inferenceMs": 2026,
+      "reference": "THIS WAS WHAT DID THE MISCHIEF SO FAR AS THE RUNNING AWAY WAS CONCERNED",
+      "hypothesis": "This was what did the mischief so far as the running away was concerned.",
+      "strict": {
+        "refWords": 14,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 14,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-clean",
+      "utterance": "8555-284447-0000",
+      "speaker": "8555",
+      "seconds": 9.61,
+      "inferenceMs": 5216,
+      "reference": "THEN HE RUSHED DOWN STAIRS INTO THE COURTYARD SHOUTING LOUDLY FOR HIS SOLDIERS AND THREATENING TO PATCH EVERYBODY IN HIS DOMINIONS IF THE SAILORMAN WAS NOT RECAPTURED",
+      "hypothesis": "Then he rushed downstairs into the courtyard, shouting loudly for his soldiers and threatening to patch, everybody in his dominions that the sailor man was not recapsured.",
+      "strict": {
+        "refWords": 27,
+        "sub": 4,
+        "del": 1,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 27,
+        "sub": 4,
+        "del": 1,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "367-130732-0000",
+      "speaker": "367",
+      "seconds": 2.37,
+      "inferenceMs": 1964,
+      "reference": "LOBSTERS AND LOBSTERS",
+      "hypothesis": "Lobsters and Lobsters",
+      "strict": {
+        "refWords": 3,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 3,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "533-1066-0000",
+      "speaker": "533",
+      "seconds": 2.55,
+      "inferenceMs": 1906,
+      "reference": "WHEN CHURCHYARDS YAWN",
+      "hypothesis": "when Church Arts Yarn.",
+      "strict": {
+        "refWords": 3,
+        "sub": 2,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 3,
+        "sub": 2,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "1688-142285-0000",
+      "speaker": "1688",
+      "seconds": 15.0,
+      "inferenceMs": 2595,
+      "reference": "THERE'S IRON THEY SAY IN ALL OUR BLOOD AND A GRAIN OR TWO PERHAPS IS GOOD BUT HIS HE MAKES ME HARSHLY FEEL HAS GOT A LITTLE TOO MUCH OF STEEL ANON",
+      "hypothesis": "There's iron they say, in all our blood, and a grain or two perhaps is good, but his, he makes me harshly feel, has got a little too much of steel, and on.",
+      "strict": {
+        "refWords": 32,
+        "sub": 1,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 32,
+        "sub": 1,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "1998-15444-0000",
+      "speaker": "1998",
+      "seconds": 13.31,
+      "inferenceMs": 5163,
+      "reference": "IF CALLED TO A CASE SUPPOSED OR SUSPECTED TO BE ONE OF POISONING THE MEDICAL MAN HAS TWO DUTIES TO PERFORM TO SAVE THE PATIENT'S LIFE AND TO PLACE HIMSELF IN A POSITION TO GIVE EVIDENCE IF CALLED ON TO DO SO",
+      "hypothesis": "If called to a case supposed as a specter to be one of poisoning, the medical man has two duties to perform. To save the patient's life and to place himself in a position to give evidence of called and to do so.",
+      "strict": {
+        "refWords": 42,
+        "sub": 4,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 42,
+        "sub": 4,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "2033-164914-0000",
+      "speaker": "2033",
+      "seconds": 9.07,
+      "inferenceMs": 2356,
+      "reference": "REPLIED HE OF A TRUTH I HEARD HIM NOT AND I WOT HIM NOT AND FOLKS ARE ALL SLEEPING",
+      "hypothesis": "replied he, of a truth I heard him not, and I watched him not, and folks are all sleeping.",
+      "strict": {
+        "refWords": 19,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 19,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "2414-128291-0000",
+      "speaker": "2414",
+      "seconds": 2.91,
+      "inferenceMs": 2321,
+      "reference": "WHAT HATH HAPPENED UNTO ME",
+      "hypothesis": "What has happened to me?",
+      "strict": {
+        "refWords": 5,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 5,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "2609-156975-0000",
+      "speaker": "2609",
+      "seconds": 4.49,
+      "inferenceMs": 2067,
+      "reference": "THEN MOSES WAS AFRAID AND SAID SURELY THE THING IS KNOWN",
+      "hypothesis": "The Moses was afraid and said, surely the thing is known.",
+      "strict": {
+        "refWords": 11,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 11,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3005-163389-0000",
+      "speaker": "3005",
+      "seconds": 8.38,
+      "inferenceMs": 2809,
+      "reference": "THEY SWARMED UP IN FRONT OF SHERBURN'S PALINGS AS THICK AS THEY COULD JAM TOGETHER AND YOU COULDN'T HEAR YOURSELF THINK FOR THE NOISE",
+      "hypothesis": "They swarmed up in front of Sherburn's palings as thick as they could jam together, and you couldn't hear yourself think for the noise.",
+      "strict": {
+        "refWords": 24,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 24,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3080-5032-0000",
+      "speaker": "3080",
+      "seconds": 4.55,
+      "inferenceMs": 2587,
+      "reference": "BUT I AM HUGELY PLEASED THAT YOU HAVE SEEN MY LADY",
+      "hypothesis": "But, I am hugely pleased that you have seen my lady.",
+      "strict": {
+        "refWords": 11,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 11,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3331-159605-0000",
+      "speaker": "3331",
+      "seconds": 13.67,
+      "inferenceMs": 9090,
+      "reference": "SHE PULLED HER HAIR DOWN TURNED HER SKIRT BACK PUT HER FEET ON THE FENDER AND TOOK PUTTEL INTO HER LAP ALL OF WHICH ARRANGEMENTS SIGNIFIED THAT SOMETHING VERY IMPORTANT HAD GOT TO BE THOUGHT OVER AND SETTLED",
+      "hypothesis": "She pulled her hair down, turned her skirt back, put her feet on the fender, and took part on her lap. All of which arrangements signified that something very important had got to be thought over inserted.",
+      "strict": {
+        "refWords": 38,
+        "sub": 3,
+        "del": 1,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 38,
+        "sub": 3,
+        "del": 1,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3528-168656-0000",
+      "speaker": "3528",
+      "seconds": 3.38,
+      "inferenceMs": 3151,
+      "reference": "SHE HAD EVEN BEEN IN SOCIETY BEFORE THE REVOLUTION",
+      "hypothesis": "She had even been in society before the revolution.",
+      "strict": {
+        "refWords": 9,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3538-142836-0000",
+      "speaker": "3538",
+      "seconds": 5.16,
+      "inferenceMs": 2639,
+      "reference": "GENERAL OBSERVATIONS ON PRESERVES CONFECTIONARY ICES AND DESSERT DISHES",
+      "hypothesis": "General observations on preserves, confectionery, ices, and dessert dishes.",
+      "strict": {
+        "refWords": 9,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3764-168670-0000",
+      "speaker": "3764",
+      "seconds": 8.8,
+      "inferenceMs": 5389,
+      "reference": "THE STRIDES OF A LAME MAN ARE LIKE THE OGLING GLANCES OF A ONE EYED MAN THEY DO NOT REACH THEIR GOAL VERY PROMPTLY",
+      "hypothesis": "The strides of a lame man are like the ogling glances of a one-eyed man. They do not reach their goal very properly.",
+      "strict": {
+        "refWords": 24,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 24,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "3997-180294-0000",
+      "speaker": "3997",
+      "seconds": 7.96,
+      "inferenceMs": 6807,
+      "reference": "THE DUKE COMES EVERY MORNING THEY WILL TELL HIM WHEN HE COMES THAT I AM ASLEEP AND PERHAPS HE WILL WAIT UNTIL I WAKE",
+      "hypothesis": "The juke comes every morning, they will tell him when he comes that I am asleep and perhaps he will wait until I awake.",
+      "strict": {
+        "refWords": 24,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 24,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "4198-12259-0000",
+      "speaker": "4198",
+      "seconds": 5.69,
+      "inferenceMs": 2585,
+      "reference": "DRAW REACH FILL MIX GIVE IT ME WITHOUT WATER",
+      "hypothesis": "Draw, reach, fill, mix, give it me without water.",
+      "strict": {
+        "refWords": 9,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "4294-14317-0000",
+      "speaker": "4294",
+      "seconds": 7.51,
+      "inferenceMs": 3029,
+      "reference": "AS I THOUGHT THAT THIS WAS DUE TO SOME FAULT IN THE EARTH I WANTED TO MAKE THESE FIRST EXPERIMENTS BEFORE I UNDERTOOK MY PERSEUS",
+      "hypothesis": "As I thought that this was due to some fault in the earth, I wanted to make these first experiments before I ended or took my persias.",
+      "strict": {
+        "refWords": 25,
+        "sub": 2,
+        "del": 0,
+        "ins": 2
+      },
+      "normalized": {
+        "refWords": 25,
+        "sub": 2,
+        "del": 0,
+        "ins": 2
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "4350-10919-0000",
+      "speaker": "4350",
+      "seconds": 5.15,
+      "inferenceMs": 2906,
+      "reference": "HE PERCEIVED THAT IT WAS NO GOOD TALKING TO THE OLD MAN AND THAT THE PRINCIPAL PERSON IN THE HOUSE WAS THE MOTHER",
+      "hypothesis": "He perceived that it was no good talking to the old man, and that the principal person in the house was the mother.",
+      "strict": {
+        "refWords": 23,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 23,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "4852-28311-0000",
+      "speaker": "4852",
+      "seconds": 2.02,
+      "inferenceMs": 1655,
+      "reference": "SAY YOU KNOW SUMTHIN",
+      "hypothesis": "Say, you know something?",
+      "strict": {
+        "refWords": 4,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 4,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "5442-32873-0000",
+      "speaker": "5442",
+      "seconds": 3.91,
+      "inferenceMs": 2125,
+      "reference": "CAPTAIN LAKE DID NOT LOOK AT ALL LIKE A LONDON DANDY NOW",
+      "hypothesis": "Captain, late did not look at all, like a London Dandy now.",
+      "strict": {
+        "refWords": 12,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 12,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "5484-24317-0000",
+      "speaker": "5484",
+      "seconds": 3.54,
+      "inferenceMs": 2041,
+      "reference": "WHEN HE CAME FROM THE BATH PROCLUS VISITED HIM AGAIN",
+      "hypothesis": "When he came from the bath, Proclus visited him again.",
+      "strict": {
+        "refWords": 10,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 10,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "5764-299665-0000",
+      "speaker": "5764",
+      "seconds": 17.26,
+      "inferenceMs": 5094,
+      "reference": "AFTERWARD IT WAS SUPPOSED THAT HE WAS SATISFIED WITH THE BLOOD OF OXEN LAMBS AND DOVES AND THAT IN EXCHANGE FOR OR ON ACCOUNT OF THESE SACRIFICES THIS GOD GAVE RAIN SUNSHINE AND HARVEST",
+      "hypothesis": "Afterward, it was supposed that he was satisfied with the blood of oxen, lambs, and of the, and that in exchange, for, or in account of these sacrifices, this God gave rain, sunshine shine and harvest.",
+      "strict": {
+        "refWords": 34,
+        "sub": 2,
+        "del": 0,
+        "ins": 2
+      },
+      "normalized": {
+        "refWords": 34,
+        "sub": 2,
+        "del": 0,
+        "ins": 2
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "6070-63485-0000",
+      "speaker": "6070",
+      "seconds": 9.4,
+      "inferenceMs": 2589,
+      "reference": "THEY'RE DONE FOR SAID THE SCHOOLMASTER IN A LOW KEY TO THE CHOUETTE OUT WITH YOUR VITRIOL AND MIND YOUR EYE",
+      "hypothesis": "They're done for, said the schoolmaster in a low-key to the sweat, out with your vitriol and mind your eye.",
+      "strict": {
+        "refWords": 21,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 21,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "6128-63240-0000",
+      "speaker": "6128",
+      "seconds": 14.59,
+      "inferenceMs": 4050,
+      "reference": "THE GENTLEMAN HAD NOT EVEN NEEDED TO SIT DOWN TO BECOME INTERESTED APPARENTLY HE HAD TAKEN UP THE VOLUME FROM A TABLE AS SOON AS HE CAME IN AND STANDING THERE AFTER A SINGLE GLANCE ROUND THE APARTMENT HAD LOST HIMSELF IN ITS PAGES",
+      "hypothesis": "The gentleman had not even needed to sit down to become interested. Apparently he had taken up the volume from a table as soon as he came in and standing there after a single glance around the apartment had lost himself in his pages.",
+      "strict": {
+        "refWords": 44,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 44,
+        "sub": 2,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "6432-63722-0000",
+      "speaker": "6432",
+      "seconds": 4.29,
+      "inferenceMs": 2497,
+      "reference": "BUT SCUSE ME DIDN'T YO FIGGER ON DOIN SOME DETECTIN AN GIVE UP FISHIN",
+      "hypothesis": "But excuse me, Daniel, for going on during some detectives and giving up fishing?",
+      "strict": {
+        "refWords": 14,
+        "sub": 9,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 14,
+        "sub": 9,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "6938-70848-0000",
+      "speaker": "6938",
+      "seconds": 3.31,
+      "inferenceMs": 2758,
+      "reference": "EVEN THE SUN CAME OUT PALE AND WATERY AT NOON",
+      "hypothesis": "Even the sun came out pale and watery at noon.",
+      "strict": {
+        "refWords": 10,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 10,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "7018-75788-0000",
+      "speaker": "7018",
+      "seconds": 10.73,
+      "inferenceMs": 3057,
+      "reference": "THEN I TOOK UP A GREAT STONE FROM AMONG THE TREES AND COMING UP TO HIM SMOTE HIM THEREWITH ON THE HEAD WITH ALL MY MIGHT AND CRUSHED IN HIS SKULL AS HE LAY DEAD DRUNK",
+      "hypothesis": "Then I took up a great stone from among the trees and coming up to him, smote him there with on the head, with all my might and crushed in his skull as he lay dead drunk.",
+      "strict": {
+        "refWords": 36,
+        "sub": 1,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 36,
+        "sub": 1,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "7105-2330-0000",
+      "speaker": "7105",
+      "seconds": 5.47,
+      "inferenceMs": 1989,
+      "reference": "UNFORTUNATELY THERE COULD BE NO DOUBT OR MISCONCEPTION AS TO PLATTERBAFF'S GUILT",
+      "hypothesis": "Unfortunately, there could be no doubt or misconception as the platter baths guilt.",
+      "strict": {
+        "refWords": 12,
+        "sub": 2,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 12,
+        "sub": 2,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "7902-96591-0000",
+      "speaker": "7902",
+      "seconds": 2.1,
+      "inferenceMs": 1955,
+      "reference": "I AM FROM THE CUTTER LYING OFF THE COAST",
+      "hypothesis": "I'm from the cutter lying off the coast.",
+      "strict": {
+        "refWords": 9,
+        "sub": 1,
+        "del": 1,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 1,
+        "del": 1,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "7975-280057-0000",
+      "speaker": "7975",
+      "seconds": 4.83,
+      "inferenceMs": 2521,
+      "reference": "THESE HATREDS WERE SOON TO MAKE TROUBLE FOR ME OF WHICH I HAD NEVER DREAMED",
+      "hypothesis": "These hatreds were soon to make trouble for me, of which I had never dreamed.",
+      "strict": {
+        "refWords": 15,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 15,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "8131-117016-0000",
+      "speaker": "8131",
+      "seconds": 2.24,
+      "inferenceMs": 2525,
+      "reference": "CAPTAIN MURDOCH",
+      "hypothesis": "Captain Murdoch",
+      "strict": {
+        "refWords": 2,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 2,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "8188-269288-0000",
+      "speaker": "8188",
+      "seconds": 3.41,
+      "inferenceMs": 2070,
+      "reference": "ANNIE COLCHESTER HAD BEGUN TO MAKE FRIENDS WITH LESLIE",
+      "hypothesis": "Any coachister had begun to make brains with Liz Lee.",
+      "strict": {
+        "refWords": 9,
+        "sub": 4,
+        "del": 0,
+        "ins": 1
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 4,
+        "del": 0,
+        "ins": 1
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "8280-266249-0000",
+      "speaker": "8280",
+      "seconds": 9.55,
+      "inferenceMs": 2928,
+      "reference": "OLD MISTER DINSMORE HAD ACCEPTED A PRESSING INVITATION FROM HIS GRANDDAUGHTER AND HER HUSBAND TO JOIN THE PARTY AND WITH THE ADDITION OF SERVANTS IT WAS A LARGE ONE",
+      "hypothesis": "Old Mr. Dinsmore had accepted a pressing invitation from his granddaughter and her husband to join the party, and with the addition of servants, it was a large one.",
+      "strict": {
+        "refWords": 29,
+        "sub": 1,
+        "del": 0,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 29,
+        "sub": 0,
+        "del": 0,
+        "ins": 0
+      }
+    },
+    {
+      "subset": "test-other",
+      "utterance": "8461-258277-0000",
+      "speaker": "8461",
+      "seconds": 3.65,
+      "inferenceMs": 2090,
+      "reference": "WHEN IT WAS THE SEVEN HUNDRED AND EIGHTEENTH NIGHT",
+      "hypothesis": "When it was the 700th and 18th night,",
+      "strict": {
+        "refWords": 9,
+        "sub": 2,
+        "del": 1,
+        "ins": 0
+      },
+      "normalized": {
+        "refWords": 9,
+        "sub": 2,
+        "del": 1,
+        "ins": 0
+      }
+    }
+  ]
+}

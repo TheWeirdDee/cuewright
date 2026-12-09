@@ -354,6 +354,8 @@ Every service validates its environment at start and refuses to run on a missing
 
 All on Aevum Testnet, all reproducible with the scripts above. Published runs, including the ones that went wrong, are on [/evidence](https://cuewright-six.vercel.app/evidence).
 
+**Transcription accuracy:** on LibriSpeech, with one utterance from each of 73 speakers, the workers' model scores **4.7% WER on test-clean** and **10.2% on test-other**; method, provenance and every utterance are in [docs/quality](docs/quality/README.md). An outside audit measured 12.7% on one complete job's SRT. That figure includes the cue splitting at section boundaries and was scored without spelling out "Mr.".
+
 **Reliability so far:** 4 of 6 published recovery runs finished every segment. The two that didn't (both early on 9 Dec, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 2 min 47 s, 2 min 57 s, 4 min 46 s and 13 min 11 s from start to last payment. The spread comes mostly from how long the hosted CPU workers take and from the assignment's expiry window after a stall. Stalled workers were paid nothing in every run.
 
 | What | Result | Transactions |
@@ -375,7 +377,7 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 - **Self-deployed registries are upgradeable by our deployer key.** Nothing in payment trusts them: payouts are bound in ProviderRegistry, which has no admin.
 - **x402 `exact` with EIP-3009 doesn't bind a payment to a URL.** The server binds the first valid payload to one order durably and refuses it anywhere else. The facilitator only settles to allowlisted recipients, so it can't be used as a free gas relay.
 - **ScopedAccount is minimal and unaudited.** One owner, session keys scoped to two contracts and five selectors, no upgradeability, no social recovery. Session spending is counted at validation, so a UserOp that validates but then reverts still uses limit (it fails safe).
-- **Verification is automatic.** A second, smaller model re-transcribes each segment and compares word error rate. It catches empty, wrong-language and garbage results, not subtle errors; the owner can reject a segment in review.
+- **Verification is automatic.** A separate, smaller verifier model operated by Cuewright re-transcribes each segment and compares word error rate. It catches empty, wrong-language and garbage results, not subtle errors; the owner can reject a segment in review.
 - **Verification is a separate model, not a separate party.** The verifier is a separate verifier model operated by Cuewright with its own key. It is not an outside auditor.
 - **Open requirements for smart accounts.** A paymaster owned by the account holder (today gas comes from the account's EntryPoint deposit) and a pinned public bundler (today Cuewright's self-hosted bundler key submits `handleOps`). Smart-account funding is a developer integration (`make aa-session`, `ownerAccount` in `POST /v1/jobs`); the browser flow funds from a regular wallet.
 - **Single-instance core.** Rate limits and the facilitator's nonce queue live in one process.
