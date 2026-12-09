@@ -6,3 +6,6 @@ packages:
 minimumReleaseAgeExclude:
   - '@tanstack/query-core@5.108.7'
   - '@tanstack/react-query@5.108.7'
+allowBuilds:
+  # tsx uses the prebuilt platform binary; the install script is not needed.
+  esbuild: false
