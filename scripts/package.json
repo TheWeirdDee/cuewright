@@ -6,16 +6,17 @@
   "type": "module",
   "dependencies": {
     "@cuewright/aevum": "workspace:*",
-    "@cuewright/db": "workspace:*",
-    "@cuewright/shared": "workspace:*",
     "@cuewright/agent": "workspace:*",
     "@cuewright/captions": "workspace:*",
+    "@cuewright/db": "workspace:*",
     "@cuewright/settlement": "workspace:*",
+    "@cuewright/shared": "workspace:*",
     "tsx": "4.23.15",
     "viem": "2.58.10"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
+    "puppeteer-core": "26.0.0",
     "typescript": "5.9.3"
   }
 }

@@ -24,6 +24,7 @@ ROLES = [
     "preview-provider",  # x402 paid preview payTo
     "facilitator",       # self-hosted x402 facilitator submitter
     "bundler",           # self-hosted ERC-4337 bundler executor
+    "test-buyer",        # scripted browser-wallet, smart-account and x402 buyer for end-to-end tests
 ]
 
 
