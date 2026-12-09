@@ -262,7 +262,7 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/v1/jobs/:id/resume", async (req) => {
     const { job } = await ownedJob(req, "jobs:write");
-    await ctx.sql`update jobs set status = 'ACTIVE', pause_reason = null, version = version + 1 where id = ${job.id} and status = 'PAUSED'`;
+    await ctx.sql`update jobs set status = 'ACTIVE', pause_reason = null, version = version + 1 where id = ${job.id} and status = 'PAUSED' and coalesce(pause_reason, '') <> 'agent_revoked'`;
     await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('job.tick', ${`job.tick:${job.id}:${Date.now()}`}, ${ctx.sql.json({ jobId: job.id })})`;
     return { data: { status: "ACTIVE" } };
   });

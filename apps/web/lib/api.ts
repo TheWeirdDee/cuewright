@@ -94,6 +94,12 @@ export interface JobSnapshot {
   verifier: string;
   fundingMode: string | null;
   capAtomic: string;
+  maxSegmentAtomic?: string;
+  maxAttempts?: number;
+  sessionExpiryAt?: string;
+  pauseReason?: string | null;
+  approvedProviders?: { name: string; slug: string }[];
+  accountMode?: string;
   assignmentTtlSec: number;
   deadlineAt: string;
   mediaDurationMs: number;

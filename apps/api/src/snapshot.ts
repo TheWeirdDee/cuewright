@@ -25,6 +25,8 @@ export async function jobSnapshot(ctx: Ctx, jobId: string) {
     from late_results l join assignments a on a.id = l.assignment_id join segments s on s.id = a.segment_id join providers p on p.id = a.provider_id
     where a.job_id = ${jobId} order by l.received_at`;
   const cj = chainJob[0];
+  const approved = await ctx.sql<{ name: string; slug: string }[]>`
+    select display_name as name, slug from providers where id = any(${job.provider_ids as string[]}::uuid[]) order by display_name`;
   return {
     id: job.id,
     title: job.title,
@@ -39,6 +41,11 @@ export async function jobSnapshot(ctx: Ctx, jobId: string) {
     accountMode: job.account_mode,
     fundingMode: job.funding_mode,
     capAtomic: job.cap_atomic,
+    maxSegmentAtomic: job.max_segment_atomic,
+    maxAttempts: job.max_attempts,
+    sessionExpiryAt: job.session_expiry_at,
+    pauseReason: job.pause_reason ?? null,
+    approvedProviders: approved,
     assignmentTtlSec: job.assignment_ttl_sec,
     deadlineAt: job.deadline_at,
     mediaDurationMs: job.media_duration_ms,

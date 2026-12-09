@@ -69,6 +69,7 @@ export default function JobPage({ params }: { params: Promise<{ id: string }> })
         job={d}
         events={events}
         peaks={peaks.data ?? []}
+        ownerControls={!d.isDemo}
         downloads={artifacts.has("SRT") ? { srt: `/v1/jobs/${id}/artifacts/SRT/download`, vtt: `/v1/jobs/${id}/artifacts/VTT/download` } : null}
         {...(d.isDemo
           ? {

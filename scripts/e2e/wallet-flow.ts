@@ -5,7 +5,8 @@
 // key and every chain read goes to Aevum Testnet, so the run funds and settles a real job.
 //
 // Env: SITE (default https://cuewright-six.vercel.app), CHROME (path to Chrome), TEST_BUYER_KEYSTORE +
-//      KEYSTORE_PASSWORD_FILE or TEST_BUYER_PRIVATE_KEY, AEVUM_RPC_URL, BUDGET (default 0.12), HEADFUL=1.
+//      KEYSTORE_PASSWORD_FILE or TEST_BUYER_PRIVATE_KEY, AEVUM_RPC_URL, BUDGET (default 0.12), HEADFUL=1,
+//      OWNER_ACTIONS=1 to revoke the agent and cancel mid-job instead of waiting for completion.
 import puppeteer, { type Page } from "puppeteer-core";
 import { createPublicClient, createWalletClient, hexToString, http, isHex, type Hex } from "viem";
 import { AEVUM_CHAIN_ID, AEVUM_RPC_URL, aevumChain, explorerTx } from "@cuewright/aevum";
@@ -14,6 +15,8 @@ import { loadRoleAccount } from "@cuewright/settlement";
 const SITE = (process.env.SITE || "https://cuewright-six.vercel.app").replace(/\/$/, "");
 const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const BUDGET = process.env.BUDGET || "0.12";
+/** OWNER_ACTIONS=1: after the first payment, revoke the agent and cancel from the job page (needs tQDAY for gas). */
+const OWNER_ACTIONS = process.env.OWNER_ACTIONS === "1";
 const chain = aevumChain(process.env.AEVUM_RPC_URL || AEVUM_RPC_URL);
 const account = loadRoleAccount("test-buyer");
 const rpc = createPublicClient({ chain, transport: http() });
@@ -52,7 +55,7 @@ async function handle(method: string, params: unknown[]): Promise<unknown> {
     case "eth_sendTransaction": {
       const [tx] = params as [{ to: Hex; data?: Hex; value?: Hex }];
       signed.push(`eth_sendTransaction to ${tx.to}`);
-      return wallet.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : undefined });
+      return wallet.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : undefined } as Parameters<typeof wallet.sendTransaction>[0]);
     }
     default:
       return rpc.request({ method, params } as never);
@@ -121,22 +124,39 @@ async function main() {
     log("approved: mandate and token authorization signed, relayer funding");
 
     let last = "";
+    let stage: "run" | "revoked" | "cancelling" = "run";
     for (let i = 0; i < 120; i++) {
       const job = (await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId)) as {
-        data: { status: string; segments: { state: string }[]; accounting: { paid: string; refunded: string; fundingTx: string | null; closeTx: string | null } | null };
+        data: { status: string; pauseReason?: string | null; segments: { state: string }[]; accounting: { paid: string; refunded: string; state: string; fundingTx: string | null; closeTx: string | null } | null };
       };
       const d = job.data;
-      const line = `${d.status} ${d.segments.map((s) => s.state[0]).join("")} paid=${d.accounting?.paid ?? "-"}`;
+      const line = `${d.status}${d.pauseReason ? `(${d.pauseReason})` : ""} ${d.segments.map((s) => s.state[0]).join("")} paid=${d.accounting?.paid ?? "-"} chain=${d.accounting?.state ?? "-"}`;
       if (line !== last) log(line);
       last = line;
+      if (OWNER_ACTIONS && stage === "run" && d.segments.some((s) => s.state === "SETTLED")) {
+        log("owner: revoking the agent from the job page");
+        await page.locator("button::-p-text(Revoke agent on Aevum)").setTimeout(30_000).click();
+        await page.locator("button.btn-primary::-p-text(Revoke agent)").setTimeout(30_000).click();
+        await page.locator("::-p-text(Revocation sent.)").setTimeout(120_000).wait();
+        stage = "revoked";
+      }
+      if (OWNER_ACTIONS && stage === "revoked" && d.pauseReason === "agent_revoked") {
+        log("owner: agent revoked on chain; cancelling for a refund");
+        await page.reload({ waitUntil: "networkidle2" });
+        await page.locator("button::-p-text(Cancel and refund)").setTimeout(30_000).click();
+        await page.locator("button.btn-accent::-p-text(Cancel and refund)").setTimeout(30_000).click();
+        await page.locator("::-p-text(Cancellation sent.)").setTimeout(120_000).wait();
+        stage = "cancelling";
+      }
       if (["COMPLETE", "EXPIRED", "CANCELLED", "FAILED"].includes(d.status)) {
         if (d.accounting?.fundingTx) log(`funding  ${explorerTx(d.accounting.fundingTx)}`);
         if (d.accounting?.closeTx) log(`close    ${explorerTx(d.accounting.closeTx)}`);
+        log(`refunded ${d.accounting?.refunded ?? "-"} atomic`);
         log(`wallet requests signed: ${signed.join("; ")}`);
-        if (d.status !== "COMPLETE") process.exitCode = 1;
+        if (d.status !== (OWNER_ACTIONS ? "CANCELLED" : "COMPLETE")) process.exitCode = 1;
         return;
       }
-      await new Promise((r) => setTimeout(r, 5000));
+      await new Promise((r) => setTimeout(r, 4000));
     }
     throw new Error("job did not finish in 10 minutes");
   } catch (e) {

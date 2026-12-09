@@ -7,6 +7,7 @@ import { jobHeadline, segmentViews, type SegmentView } from "@/lib/segments";
 import { range, timeOfDay, tusd8, txUrl } from "@/lib/format";
 import { SegmentTimeline } from "./timeline";
 import { Hash, Status } from "./ui";
+import { AuthorityPanel } from "./authority";
 
 const EVENT_TONE: Record<string, "paid" | "hold" | "fail" | "work" | "idle"> = {
   "segment.settled": "paid",
@@ -36,6 +37,7 @@ export function JobView({
   demo,
   downloads,
   verifyCommand,
+  ownerControls = false,
 }: {
   job: JobSnapshot;
   events: JobEvent[];
@@ -43,6 +45,7 @@ export function JobView({
   demo?: DemoControls;
   downloads?: { srt: string; vtt: string } | null;
   verifyCommand?: string;
+  ownerControls?: boolean;
 }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
@@ -109,6 +112,7 @@ export function JobView({
 
       {/* Spend bar */}
       {acc ? <SpendBar acc={acc} cap={job.capAtomic} /> : null}
+      {acc ? <AuthorityPanel job={job} ownerControls={ownerControls} /> : null}
 
       <section className="mt-8" aria-labelledby="segments-h">
         <div className="flex items-baseline justify-between gap-4 mb-3">

@@ -5,7 +5,7 @@ TSX := pnpm --filter @cuewright/scripts exec tsx
 
 # Pass settings on the make command line (make judge-verify RUN_ID=... CUEWRIGHT_URL=...); some Windows
 # builds of make do not forward the calling shell's environment, so these are exported explicitly.
-export RUN_ID JOB_ID CUEWRIGHT_URL SITE CHROME BUDGET HEADFUL AEVUM_RPC_URL SETTLEMENT_ADDRESS FROM_BLOCK TO_BLOCK DEPLOYMENT_FILE PYTHON_BIN FORGE
+export RUN_ID JOB_ID CUEWRIGHT_URL SITE CHROME BUDGET HEADFUL OWNER_ACTIONS AEVUM_RPC_URL SETTLEMENT_ADDRESS FROM_BLOCK TO_BLOCK DEPLOYMENT_FILE PYTHON_BIN FORGE
 
 .PHONY: help doctor install test test-contracts test-node typecheck judge-verify e2e-wallet web
 

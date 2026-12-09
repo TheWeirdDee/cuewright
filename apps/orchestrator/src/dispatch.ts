@@ -10,6 +10,7 @@ import {
 import { planRecovery, priceFor, selectProvider, type ProviderCandidate } from "@cuewright/agent";
 import { formatTusd8 } from "@cuewright/shared";
 import { emit, enqueue, rangeOf, type Orch } from "./ctx.ts";
+import { followOwnerActions } from "./owner.ts";
 
 interface JobRow {
   id: string;
@@ -92,6 +93,7 @@ export async function tick(o: Orch): Promise<void> {
   const jobs = await o.sql<JobRow[]>`select * from jobs where status in ('ACTIVE', 'REVIEW_REQUIRED', 'PAUSED')`;
   for (const job of jobs) {
     try {
+      if (await followOwnerActions(o, job)) continue;
       await recover(o, job);
       await expireQuotes(o, job);
       if (job.status !== "PAUSED") await dispatch(o, job);

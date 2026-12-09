@@ -91,7 +91,7 @@ export function jobHeadline(job: JobSnapshot): { tone: Tone; word: string } {
     case "REVIEW_REQUIRED":
       return { tone: "hold", word: "Needs review" };
     case "PAUSED":
-      return { tone: "hold", word: "Paused" };
+      return { tone: "hold", word: job.pauseReason === "agent_revoked" ? "Agent revoked" : "Paused" };
     case "FUNDING_PENDING":
       return { tone: "idle", word: "Funding" };
     case "QUOTED":
