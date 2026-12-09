@@ -7,6 +7,7 @@ import { Mark } from "./mark";
 
 const NAV = [
   { href: "/evidence", label: "Evidence" },
+  { href: "/preview", label: "Preview" },
   { href: "/docs", label: "Docs" },
 ];
 

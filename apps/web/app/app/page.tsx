@@ -46,9 +46,14 @@ export default function AppHome() {
           </p>
         </div>
         {!me.data.isDemo ? (
-          <Link className="btn btn-primary" href="/app/jobs/new">
-            Start a job
-          </Link>
+          <div className="flex gap-3">
+            <Link className="btn" href="/app/keys">
+              Agent keys
+            </Link>
+            <Link className="btn btn-primary" href="/app/jobs/new">
+              Start a job
+            </Link>
+          </div>
         ) : null}
       </div>
       <div className="mt-8">

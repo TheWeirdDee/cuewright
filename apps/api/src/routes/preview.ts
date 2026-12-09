@@ -162,7 +162,7 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: Ctx, facilitato
     await ctx.storage.put(key, bytes);
     const [o] = await ctx.sql<OrderRow[]>`
       insert into preview_orders (id, buyer_ref, sample_id, request_digest, price_atomic, pay_to, network, asset, challenge_expires_at, preview_object_key, preview_sha256)
-      values (${id}, ${"x402"}, ${sample.id}, ${requestDigest}, ${cfg.PREVIEW_PRICE_ATOMIC.toString()}, ${payTo}, ${NETWORK}, ${getAddress(TUSD8_ADDRESS)},
+      values (${id}, ${"x402"}, ${sample.id}, ${requestDigest}, ${cfg.PREVIEW_PRICE_ATOMIC.toString()}, ${payTo.toLowerCase()}, ${NETWORK}, ${TUSD8_ADDRESS.toLowerCase()},
               now() + make_interval(mins => ${CHALLENGE_TTL_MIN}), ${key}, ${sha256(bytes)})
       returning *`;
     reply.code(201);
@@ -284,7 +284,7 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: Ctx, facilitato
     let bound: OrderRow | undefined;
     try {
       [bound] = await ctx.sql<OrderRow[]>`
-        update preview_orders set state = 'SETTLING', payload_digest = ${digest}, payer = ${getAddress(a.from)}, auth_nonce = ${a.nonce.toLowerCase()}, updated_at = now()
+        update preview_orders set state = 'SETTLING', payload_digest = ${digest}, payer = ${a.from.toLowerCase()}, auth_nonce = ${a.nonce.toLowerCase()}, updated_at = now()
         where id = ${o.id} and state = 'CHALLENGED' returning *`;
     } catch {
       reply.code(409);

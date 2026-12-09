@@ -1,0 +1,152 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api";
+import { useMe } from "@/lib/session";
+import { dateLabel } from "@/lib/format";
+import { SignIn } from "@/components/wallet";
+import { ErrorNote, Spinner, Status } from "@/components/ui";
+
+interface KeyRow {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
+const SCOPES = [
+  { id: "jobs:read", label: "Read jobs", help: "Status, events, receipts and caption files of this workspace's jobs." },
+  { id: "jobs:draft", label: "Draft jobs", help: "Import a sample and draft a job. You still approve and sign every payment yourself." },
+] as const;
+
+export default function Keys() {
+  const me = useMe();
+  const qc = useQueryClient();
+  if (me.isLoading) return <Page><Spinner label="Loading…" /></Page>;
+  if (!me.data) return <Page><SignIn onSignedIn={() => void qc.invalidateQueries()} /></Page>;
+  if (me.data.isDemo) return <Page><p className="well p-5 text-small text-ink-2">Agent keys belong to your own wallet's workspace. Connect your wallet to create one.</p></Page>;
+  return <Page><Body /></Page>;
+}
+
+function Body() {
+  const qc = useQueryClient();
+  const keys = useQuery({ queryKey: ["keys"], queryFn: () => api<{ data: KeyRow[] }>("/v1/api-keys").then((r) => r.data) });
+  const [name, setName] = useState("My agent");
+  const [scopes, setScopes] = useState<string[]>(["jobs:read"]);
+  const [days, setDays] = useState(7);
+  const [created, setCreated] = useState<{ token: string; name: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const create = useMutation({
+    mutationFn: () => api<{ data: { token: string } }>("/v1/api-keys", { method: "POST", json: { name, scopes, expiresInDays: days } }).then((r) => r.data),
+    onSuccess: (d) => { setCreated({ token: d.token, name }); setCopied(false); void qc.invalidateQueries({ queryKey: ["keys"] }); },
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => api(`/v1/api-keys/${id}`, { method: "DELETE" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["keys"] }),
+  });
+
+  return (
+    <div className="grid gap-10 max-w-[760px]">
+      <div>
+        <h1 className="text-h1">Agent keys</h1>
+        <p className="text-small text-ink-2 mt-2 max-w-[620px]">
+          Give an agent, script or MCP client a key to watch your jobs or draft new ones. No key can sign, fund, move tokens or raise a
+          limit: a drafted job waits for you on its approve page. Keys expire, and revoking one takes effect on its next request.
+        </p>
+      </div>
+
+      <form
+        className="panel p-5 grid gap-4"
+        onSubmit={(e) => { e.preventDefault(); create.mutate(); }}
+      >
+        <label className="grid gap-1.5 text-small">
+          <span className="text-ink-2">Name</span>
+          <input className="field" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <fieldset className="grid gap-2 text-small">
+          <legend className="text-ink-2 mb-1">What it can do</legend>
+          {SCOPES.map((s) => (
+            <label key={s.id} className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={scopes.includes(s.id)}
+                onChange={(e) => setScopes((cur) => (e.target.checked ? [...cur, s.id] : cur.filter((x) => x !== s.id)))}
+              />
+              <span><span className="font-medium">{s.label}</span> <span className="mono text-ink-2">{s.id}</span><br /><span className="text-ink-2">{s.help}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="grid gap-1.5 text-small max-w-[220px]">
+          <span className="text-ink-2">Expires after</span>
+          <select className="field" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            {[1, 7, 30].map((d) => <option key={d} value={d}>{d} day{d > 1 ? "s" : ""}</option>)}
+          </select>
+        </label>
+        <div>
+          <button className="btn btn-primary" disabled={create.isPending || scopes.length === 0 || !name.trim()}>
+            {create.isPending ? "Creating…" : "Create key"}
+          </button>
+        </div>
+        {create.error ? <ErrorNote message={create.error.message} requestId={create.error instanceof ApiError ? create.error.requestId : undefined} /> : null}
+      </form>
+
+      {created ? (
+        <div className="well p-5 grid gap-3 text-small" role="status">
+          <p><span className="font-medium">{created.name}</span>: copy this key now. It won&apos;t be shown again.</p>
+          <code className="mono break-all bg-surface px-3 py-2 rounded">{created.token}</code>
+          <div className="flex gap-3">
+            <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(created.token).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</button>
+            <button type="button" className="btn" onClick={() => setCreated(null)}>Done</button>
+          </div>
+          <p className="text-ink-2">
+            Use it as <span className="mono">Authorization: Bearer …</span>, with <span className="mono">@cuewright/sdk</span>, or as{" "}
+            <span className="mono">CUEWRIGHT_API_KEY</span> for the MCP server. See <Link className="underline" href="/docs#agents">the docs</Link>.
+          </p>
+        </div>
+      ) : null}
+
+      <section>
+        <h2 className="text-h2 mb-3">Your keys</h2>
+        {keys.isLoading ? <Spinner label="Loading keys…" /> : null}
+        {keys.error ? <ErrorNote message={keys.error.message} onRetry={() => void keys.refetch()} /> : null}
+        {keys.data && keys.data.length === 0 ? <p className="well p-5 text-small text-ink-2">No keys yet.</p> : null}
+        {keys.data && keys.data.length > 0 ? (
+          <ul className="panel divide-y divide-line">
+            {keys.data.map((k) => (
+              <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-small">
+                <div className="min-w-0">
+                  <p className="font-medium">{k.name} <span className="mono text-ink-2">{k.prefix}…</span></p>
+                  <p className="text-ink-2">
+                    {k.scopes.join(", ")} · created {dateLabel(k.createdAt)}
+                    {k.expiresAt ? ` · expires ${dateLabel(k.expiresAt)}` : ""}
+                    {k.lastUsedAt ? ` · last used ${dateLabel(k.lastUsedAt)}` : " · never used"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Status tone={k.active ? "paid" : "idle"}>{k.revokedAt ? "Revoked" : k.active ? "Active" : "Expired"}</Status>
+                  {k.active ? (
+                    <button className="btn" disabled={revoke.isPending} onClick={() => revoke.mutate(k.id)}>Revoke</button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {revoke.error ? <ErrorNote message={revoke.error.message} /> : null}
+      </section>
+    </div>
+  );
+}
+
+function Page({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto max-w-[1180px] px-5 pt-16 pb-24">{children}</div>;
+}
