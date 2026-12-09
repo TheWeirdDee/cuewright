@@ -67,5 +67,21 @@
       "verified": "blockscout",
       "note": "Cuewright's agent records per-job outcome feedback for each worker"
     }
+  },
+  "erc4337": {
+    "kind": "self-hosted ERC-4337 (Cuewright bundler key submits handleOps; no paymaster, gas prepaid via EntryPoint deposit)",
+    "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+    "entryPointVersion": "v0.7 (canonical address; code present on Aevum, not deployed by Cuewright)",
+    "scopedAccountFactory": {
+      "address": "0x2C81CC43c49fc8C150E82f015408b5bf4d019D68",
+      "tx": "0xb1b6c43872acbe8fd1e8f74bd9534db1e2ea39ed86a06fc8ba427abd3021cf52",
+      "block": 5283902,
+      "verified": "blockscout"
+    },
+    "boundTo": {
+      "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+      "settlement": "0x89B73619781bcf965C932fee7EFd8454aF271bB7"
+    },
+    "source": "contracts/src/account/ScopedAccount.sol, contracts/src/account/ScopedAccountFactory.sol"
   }
 }

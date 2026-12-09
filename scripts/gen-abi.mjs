@@ -9,7 +9,6 @@ const contracts = [
   ["ProviderRegistry", "ProviderRegistry.sol"],
   ["ScopedAccount", "ScopedAccount.sol"],
   ["ScopedAccountFactory", "ScopedAccountFactory.sol"],
-  ["CuewrightPaymaster", "CuewrightPaymaster.sol"],
   ["IdentityRegistryUpgradeable", "IdentityRegistryUpgradeable.sol", "identityRegistryAbi"],
   ["ReputationRegistryUpgradeable", "ReputationRegistryUpgradeable.sol", "reputationRegistryAbi"],
 ];

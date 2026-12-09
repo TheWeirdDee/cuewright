@@ -4,7 +4,8 @@ import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { getAddress, type Hex } from "viem";
+import { getAddress, parseEventLogs, type Hex } from "viem";
+import { ENTRYPOINT_V07, jobSettlementAbi, scopedAccountAbi } from "@cuewright/aevum";
 import { csvRow } from "@cuewright/captions";
 import { AppError, formatTusd8, parseAtomic, uuid } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
@@ -61,6 +62,8 @@ const createJobBody = z
     capAtomic: z.string().regex(/^\d+$/),
     providerIds: z.array(z.string().uuid()).min(1).max(8),
     deadlineMinutes: z.number().int().min(10).max(24 * 60).default(60),
+    /** Fund from a ScopedAccount the signed-in wallet owns (ERC-4337). The account becomes the job owner on chain. */
+    ownerAccount: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
   })
   .strict();
 
@@ -70,6 +73,16 @@ const fundBody = z
     tokenSignature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
   })
   .strict();
+
+/** The account must be a ScopedAccount bound to this deployment's JobSettlement and owned by the signed-in wallet. */
+async function checkOwnedAccount(ctx: Ctx, account: string, wallet: string): Promise<string> {
+  const read = (functionName: "owner" | "settlement" | "entryPoint") =>
+    ctx.chain.readContract({ address: getAddress(account), abi: scopedAccountAbi, functionName }).then((v) => getAddress(v as string)).catch(() => null);
+  const [owner, settlement, entryPoint] = await Promise.all([read("owner"), read("settlement"), read("entryPoint")]);
+  if (!owner || owner !== getAddress(wallet)) throw new AppError("FORBIDDEN", "That smart account isn't owned by your wallet.");
+  if (settlement !== getAddress(ctx.cfg.SETTLEMENT_ADDRESS) || entryPoint !== ENTRYPOINT_V07) throw new AppError("VALIDATION_FAILED", "That smart account isn't bound to Cuewright's settlement contract.");
+  return getAddress(account);
+}
 
 export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/v1/samples", async () => ({
@@ -147,11 +160,12 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     const p = await requireDrafter(ctx, req);
     return withIdempotency(ctx, req, reply, `user:${p.userId}`, async () => {
       const body = createJobBody.parse(req.body);
+      const ownerWallet = body.ownerAccount ? await checkOwnedAccount(ctx, body.ownerAccount, p.wallet) : p.wallet;
       const res = await createJob(ctx, {
         workspaceId: p.workspaceId,
         userId: p.userId,
         mediaId: body.mediaId,
-        ownerWallet: p.wallet!,
+        ownerWallet,
         language: body.language,
         profile: body.profile,
         capAtomic: parseAtomic(body.capAtomic),
@@ -236,6 +250,31 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     const providers = await ctx.sql<{ display_name: string }[]>`select display_name from providers where id = any(${job.provider_ids}) order by slug`;
     const segs = await ctx.sql<{ n: number }[]>`select count(*)::int as n from segments where job_id = ${job.id}`;
     return { data: fundingIntent(ctx, mandate, { fileName: job.title, providers: providers.map((x) => x.display_name), segments: segs[0]!.n }) };
+  });
+
+  // A job funded on chain by someone other than the relayer (a smart account's UserOp, or the owner's own transaction).
+  // Only chain state decides: the job must be open on JobSettlement for this mandate's owner, with the full cap escrowed.
+  app.post("/v1/jobs/:id/confirm-funding", async (req) => {
+    const { job } = await ownedJob(req, "jobs:read");
+    const body = z.object({ txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }).strict().parse(req.body);
+    if (!["QUOTED", "FUNDING_PENDING"].includes(job.status)) return { data: { status: job.status } };
+    const mandate = deserializeMandate(job.mandate_json);
+    const receipt = await ctx.chain.getTransactionReceipt({ hash: body.txHash as Hex }).catch(() => null);
+    if (!receipt || receipt.status !== "success") throw new AppError("STATE_CONFLICT", "That transaction hasn't succeeded on Aevum yet. Try again once it's confirmed.");
+    const funded = parseEventLogs({ abi: jobSettlementAbi, logs: receipt.logs, eventName: "JobFunded" })
+      .some((l) => getAddress(l.address) === getAddress(ctx.cfg.SETTLEMENT_ADDRESS) && (l.args as { jobId: string }).jobId.toLowerCase() === job.chain_job_id.toLowerCase());
+    if (!funded) throw new AppError("VALIDATION_FAILED", "That transaction didn't fund this job.");
+    const onchain = (await ctx.chain.readContract({ address: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), abi: jobSettlementAbi, functionName: "getJob", args: [job.chain_job_id as Hex] })) as { owner: string; funded: bigint; state: number };
+    if (onchain.state !== 1 || getAddress(onchain.owner) !== getAddress(mandate.owner) || onchain.funded !== BigInt(mandate.cap)) {
+      throw new AppError("STATE_CONFLICT", "The job on chain doesn't match this mandate.");
+    }
+    const upd = await ctx.sql`update jobs set status = 'ACTIVE', version = version + 1 where id = ${job.id} and status in ('QUOTED', 'FUNDING_PENDING') returning id`;
+    if (upd.length) {
+      await ctx.sql`insert into job_events (job_id, type, actor, message, tx_hash) values (${job.id}, 'job.funded', 'owner',
+        ${`Funded on Aevum from ${getAddress(mandate.owner)}. Workers are paid only for accepted segments.`}, ${body.txHash})`;
+      await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('job.tick', ${`job.tick:${job.id}:${Date.now()}`}, ${ctx.sql.json({ jobId: job.id })})`;
+    }
+    return { data: { status: "ACTIVE" } };
   });
 
   app.post("/v1/jobs/:id/fund", async (req, reply) => {
