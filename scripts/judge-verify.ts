@@ -11,7 +11,8 @@ import { createPublicClient, erc20Abi, getAddress, http, parseEventLogs, type Ad
 import { AEVUM_CHAIN_ID, AEVUM_RPC_URL, MAX_LOG_RANGE, TUSD8_ADDRESS, explorerTx, jobSettlementAbi } from "@cuewright/aevum";
 import { formatTusd8 } from "@cuewright/shared/money";
 
-const env = process.env;
+// Empty values count as unset (make exports unset variables as empty strings).
+const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== undefined && v.trim() !== "")) as NodeJS.ProcessEnv;
 const API = (env.CUEWRIGHT_URL ?? "").replace(/\/$/, "");
 const rpcUrl = env.AEVUM_RPC_URL ?? AEVUM_RPC_URL;
 const chain = createPublicClient({ transport: http(rpcUrl, { retryCount: 4, retryDelay: 500 }) });
@@ -116,9 +117,9 @@ async function main() {
 
   // 3. Money: the contract's books against the events, and against the token transfers that actually moved.
   console.log("Money");
-  const acct = (await chain.readContract({ address: settlement, abi: jobSettlementAbi, functionName: "getAccounting", args: [jobId] })) as readonly bigint[];
+  const acct = (await chain.readContract({ address: settlement, abi: jobSettlementAbi, functionName: "getAccounting", args: [jobId!] })) as readonly bigint[];
   const [funded, paid, reserved, refunded, free] = acct as [bigint, bigint, bigint, bigint, bigint];
-  const job = (await chain.readContract({ address: settlement, abi: jobSettlementAbi, functionName: "getJob", args: [jobId] })) as {
+  const job = (await chain.readContract({ address: settlement, abi: jobSettlementAbi, functionName: "getJob", args: [jobId!] })) as {
     owner: Address;
     state: number;
     segmentCount: number;

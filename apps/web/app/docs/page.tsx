@@ -62,10 +62,12 @@ export default function Docs() {
       <section className="grid gap-3">
         <h2 className="text-h2">Check a run yourself</h2>
         <p className="text-small text-ink-2">
-          From a clone of the repository. It reads only the chain: no key, no Cuewright server. It recomputes each payment and the balance equation{" "}
-          <span className="mono">funded = paid + refunded + reserved</span>.
+          From a clone of the repository, with no key. It asks this site only for the run's on-chain job id, then recomputes every payment, refund and
+          the balance equation <span className="mono">funded = paid + refunded + reserved</span> from Aevum, and flags anything on the evidence page the chain
+          doesn't support. To skip the site entirely, pass <span className="mono">JOB_ID</span>, <span className="mono">SETTLEMENT_ADDRESS</span> and{" "}
+          <span className="mono">FROM_BLOCK</span> instead.
         </p>
-        <pre className="well mono p-4 overflow-x-auto">make judge-verify RUN_ID=&lt;runId&gt;</pre>
+        <pre className="well mono p-4 overflow-x-auto">make judge-verify RUN_ID=&lt;runId&gt; CUEWRIGHT_URL=&lt;site address&gt;</pre>
       </section>
       <p className="text-small text-ink-2">
         Want to sell transcription? <Link className="link" href="/provider">Run a provider</Link>.

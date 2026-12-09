@@ -3,6 +3,10 @@ FORGE ?= forge
 PYTHON ?= python
 TSX := pnpm --filter @cuewright/scripts exec tsx
 
+# Pass settings on the make command line (make judge-verify RUN_ID=... CUEWRIGHT_URL=...); some Windows
+# builds of make do not forward the calling shell's environment, so these are exported explicitly.
+export RUN_ID JOB_ID CUEWRIGHT_URL AEVUM_RPC_URL SETTLEMENT_ADDRESS FROM_BLOCK TO_BLOCK DEPLOYMENT_FILE PYTHON_BIN FORGE
+
 .PHONY: help doctor install test test-contracts test-node typecheck judge-verify web
 
 help:
@@ -10,8 +14,8 @@ help:
 	@echo "make install                   install Node and Python dependencies"
 	@echo "make test                      contract and Node tests"
 	@echo "make typecheck                 type-check every package"
-	@echo "make judge-verify RUN_ID=...   re-check a published run from chain data (needs CUEWRIGHT_URL)"
-	@echo "make judge-verify JOB_ID=0x... chain-only check (needs SETTLEMENT_ADDRESS and FROM_BLOCK)"
+	@echo "make judge-verify RUN_ID=... CUEWRIGHT_URL=<site>   re-check a published run from chain data"
+	@echo "make judge-verify JOB_ID=0x... SETTLEMENT_ADDRESS=0x... FROM_BLOCK=n   chain-only check"
 
 doctor:
 	@$(TSX) doctor.ts

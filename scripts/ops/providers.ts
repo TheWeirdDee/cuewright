@@ -47,7 +47,12 @@ const issued: Record<string, string> = existsSync(keysFile)
   : {};
 
 async function issueKey(owner: { providerId?: string; service?: string }, name: string, scopes: string[], envName: string) {
-  if (issued[envName]) return; // keep the existing key; rotate by deleting the line and revoking in the DB
+  // Keep an existing key only if this database still knows it (a fresh or reset database needs new keys).
+  // Rotate by deleting the line and revoking in the DB.
+  const known = issued[envName]
+    ? await sql`select 1 from api_keys where token_hash = ${createHmac("sha256", pepper).update(issued[envName]).digest("hex")} and revoked_at is null`
+    : [];
+  if (known.length) return;
   const token = `cw_${randomBytes(32).toString("base64url")}`;
   await sql`insert into api_keys (provider_id, service, name, prefix, token_hash, scopes)
     values (${owner.providerId ?? null}, ${owner.service ?? null}, ${name}, ${token.slice(0, 10)}, ${createHmac("sha256", pepper).update(token).digest("hex")}, ${scopes})`;
