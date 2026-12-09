@@ -5,6 +5,17 @@ export const metadata: Metadata = { title: "API · Cuewright" };
 
 const blocks: { id: string; title: string; body: string; code: string }[] = [
   {
+    id: "wallet",
+    title: "Set up a wallet",
+    body: "Any EIP-1193 browser wallet (MetaMask, Rabby). The job page adds Aevum Testnet for you when you connect; these are the values if you add it by hand. You need a little tQDAY for gas and enough tUSD8 for the budget you set (a sample job uses under 0.1). Both are test tokens with no value; Cuewright does not hand them out, so use the testnet's own channels.",
+    code: `Network name   Aevum Testnet
+Chain ID       44005
+RPC URL        https://rpc-test.qday.info
+Currency       tQDAY
+Explorer       https://explorer-test.qday.info
+tUSD8 token    0x456569838f1d43009A91ebA4263147Afd7233483  (6 decimals)`,
+  },
+  {
     id: "network",
     title: "Read the network",
     body: "Public, no key. Chain, token, contract addresses (settlement, provider registry, the self-deployed ERC-8004 registries) and the self-hosted x402 facilitator.",

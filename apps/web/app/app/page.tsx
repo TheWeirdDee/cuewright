@@ -124,7 +124,7 @@ export default function AppHome() {
             <p className="text-ink-2 mt-1">
               Jobs run on Aevum Testnet with test tokens that have no value. Your wallet needs a little tUSD8 for the budget and a little tQDAY for gas.
             </p>
-            <Link className="inline-block mt-2 text-ink hover:text-copper" href="/docs">
+            <Link className="inline-block mt-2 text-ink hover:text-copper" href="/docs#wallet">
               Read the setup guide →
             </Link>
           </section>
