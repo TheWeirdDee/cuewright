@@ -17,7 +17,7 @@ RUN pip install -r workers/requirements.txt \
 
 # Node services (the web app is deployed separately).
 COPY . .
-RUN pnpm install --frozen-lockfile --filter "./apps/api..." --filter "./apps/orchestrator..." --filter "./apps/indexer..." --filter "./scripts..."
+RUN pnpm install --frozen-lockfile --filter "@cuewright/api..." --filter "@cuewright/orchestrator..." --filter "@cuewright/indexer..." --filter "@cuewright/scripts..."
 
 RUN chmod +x deploy/start.sh
 CMD ["deploy/start.sh"]
