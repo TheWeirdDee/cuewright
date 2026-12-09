@@ -14,6 +14,25 @@ An owner signs one mandate: a spending cap, a most-per-segment price, the worker
 | What's self-hosted | QDay publishes no bundler, paymaster, x402 facilitator or ERC-8004 registry for Aevum. Cuewright runs a **self-hosted ERC-4337** bundler key against the canonical v0.7 EntryPoint, a **self-hosted x402 facilitator**, and a **self-deployed ERC-8004 reference registry**. They are labelled that way everywhere. |
 | What's not here | Mainnet, real money, fiat, a platform fee. |
 
+### Check it in five minutes
+
+1. **See a finished job.** Open run [`run_3e2311d2a422`](https://cuewright-six.vercel.app/evidence/run_3e2311d2a422). It is a live recovery run started from the browser on 9 Dec 2026. It finished 5/5 sections in 2 min 57 s after one worker was paused on purpose and replaced.
+2. **Get the subtitles.** Download its [SRT](https://cuewright-six.vercel.app/v1/evidence/run_3e2311d2a422/files/srt?download=1), which has 20 time-coded cues.
+3. **Check the payment that matters.** The [replacement payment](https://explorer-test.qday.info/tx/0xfca9472992e31f696afe99efc253babdc2a8ff74018ab21ebda7fb57e5a405ae) went to the worker who took over. The paused worker's attempt expired and was never paid.
+4. **Recompute the money from the chain alone.** Run this from a clone after `pnpm install`; no wallet or key is needed. It rebuilds funded = paid + refunded from Aevum logs: `make judge-verify RUN_ID=run_3e2311d2a422 CUEWRIGHT_URL=https://cuewright-six.vercel.app`.
+5. **Read the denominator.** [Evidence](https://cuewright-six.vercel.app/evidence) lists every published run, including the ones that didn't finish, with how long each took.
+
+### What is deployed
+
+| Part | Where | Version |
+|---|---|---|
+| Web app | Vercel, `cuewright-six.vercel.app` | Built from `main` at each deploy |
+| API, agent (orchestrator), indexer, verifier | Railway service `core` | The commit is reported by [`/v1/network`](https://cuewright-six.vercel.app/v1/network) as `deployCommit` and stamped on every evidence run |
+| Workers A and B | Railway services `worker-a`, `worker-b`; separate keys and payout wallets | `Systran/faster-whisper-base@ebe41f70`, CPU, 2 threads |
+| Contracts | Aevum Testnet (chain 44005), verified on Blockscout | Addresses and deploy blocks in [Deployed on Aevum Testnet](#deployed-on-aevum-testnet) |
+
+Archived runs keep the commit they ran on, so an older run can name an older commit than `main`.
+
 ---
 
 ## Contents
@@ -335,7 +354,7 @@ Every service validates its environment at start and refuses to run on a missing
 
 All on Aevum Testnet, all reproducible with the scripts above. Published runs, including the ones that went wrong, are on [/evidence](https://cuewright-six.vercel.app/evidence).
 
-**Reliability so far:** 3 of 5 published recovery runs finished every segment. The two that didn't (both on the first day, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 167 s, 286 s and 791 s from start to last payment; stall to replacement paid took 88–131 s, most of it the assignment's expiry window. Stalled workers were paid nothing in every run.
+**Reliability so far:** 4 of 6 published recovery runs finished every segment. The two that didn't (both early on 9 Dec, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 2 min 47 s, 2 min 57 s, 4 min 46 s and 13 min 11 s from start to last payment. The spread comes mostly from how long the hosted CPU workers take and from the assignment's expiry window after a stall. Stalled workers were paid nothing in every run.
 
 | What | Result | Transactions |
 |---|---|---|
