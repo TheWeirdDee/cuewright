@@ -245,7 +245,20 @@ async function main() {
           } else approved.add(r.resultId);
         }
       }
-      const job = (await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId)) as {
+      // Tolerate the API being briefly unreachable (a restart drill restarts it mid-job).
+      const raw = await page
+        .evaluate(async (id) => {
+          const r = await fetch(`/v1/jobs/${id}`, { credentials: "include" });
+          return r.ok ? r.json() : { unavailable: r.status };
+        }, jobId)
+        .catch((e: Error) => ({ unavailable: e.message }));
+      if ("unavailable" in raw) {
+        if (last !== "unavailable") log(`API unavailable (${String(raw.unavailable)}); still polling`);
+        last = "unavailable";
+        await new Promise((r) => setTimeout(r, 4000));
+        continue;
+      }
+      const job = raw as {
         data: { status: string; pauseReason?: string | null; segments: { state: string }[]; accounting: { paid: string; refunded: string; state: string; fundingTx: string | null; closeTx: string | null } | null };
       };
       const d = job.data;
