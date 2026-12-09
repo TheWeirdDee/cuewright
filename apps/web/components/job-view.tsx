@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type JobEvent, type JobSnapshot } from "@/lib/api";
 import { jobHeadline, segmentViews, type SegmentView } from "@/lib/segments";
 import { range, timeOfDay, tusd8, txUrl } from "@/lib/format";
@@ -16,6 +16,7 @@ const EVENT_TONE: Record<string, "paid" | "hold" | "fail" | "work" | "idle"> = {
   "assignment.stalled": "hold",
   "demo.interrupt": "hold",
   "segment.review_required": "hold",
+  "job.data_deleted": "idle",
   "assignment.expired": "fail",
   "result.late_refused": "fail",
   "segment.rejected": "fail",
@@ -185,6 +186,8 @@ export function JobView({
             ) : null}
           </section>
 
+          {ownerControls && ["COMPLETE", "EXPIRED", "CANCELLED"].includes(job.status) ? <DeleteData job={job} /> : null}
+
           <section className="panel p-5" aria-labelledby="events-h">
             <div className="flex items-baseline justify-between gap-3 mb-2">
               <h2 id="events-h" className="text-[16px] font-medium">
@@ -220,6 +223,60 @@ export function JobView({
 
       {selected !== null ? <SegmentDrawer view={views[selected]!} job={job} onClose={() => setSelected(null)} /> : null}
     </div>
+  );
+}
+
+/** The owner deletes the recording and everything made from it, once the job has closed. */
+function DeleteData({ job }: { job: JobSnapshot }) {
+  const qc = useQueryClient();
+  const [step, setStep] = useState<"idle" | "confirm" | "busy" | "done">(job.title === "Deleted recording" ? "done" : "idle");
+  const [err, setErr] = useState<string | null>(null);
+  const run = async () => {
+    setStep("busy");
+    setErr(null);
+    try {
+      await api(`/v1/jobs/${job.id}/data`, { method: "DELETE" });
+      setStep("done");
+      await qc.invalidateQueries();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Can't reach the server. Nothing may have been deleted; try again.");
+      setStep("confirm");
+    }
+  };
+  return (
+    <section className="panel p-5" aria-labelledby="data-h">
+      <h2 id="data-h" className="text-[16px] font-medium">
+        Your data
+      </h2>
+      {step === "done" ? (
+        <p className="text-small text-ink-2 mt-2">
+          The recording, its section clips, every transcript and the subtitle files are deleted. Links handed out earlier no longer work. The
+          payments above stay on Aevum; they hold amounts, addresses and hashes, not audio or text.
+        </p>
+      ) : (
+        <>
+          <p className="text-small text-ink-2 mt-2">
+            Delete the recording, its section clips, every worker&apos;s transcript and the subtitle files. Payment receipts stay on Aevum. This
+            can&apos;t be undone, so download the subtitles first if you need them.
+          </p>
+          {err ? <p className="text-small text-fail mt-2">{err}</p> : null}
+          {step === "idle" ? (
+            <button className="btn btn-secondary h-10 mt-3" onClick={() => setStep("confirm")}>
+              Delete recording and subtitles
+            </button>
+          ) : (
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button className="btn h-10 border-fail/50 text-fail hover:border-fail" disabled={step === "busy"} onClick={() => void run()}>
+                {step === "busy" ? "Deleting…" : "Yes, delete everything"}
+              </button>
+              <button className="btn btn-secondary h-10" disabled={step === "busy"} onClick={() => setStep("idle")}>
+                Keep it
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

@@ -48,6 +48,7 @@ export async function jobSnapshot(ctx: Ctx, jobId: string) {
     approvedProviders: approved,
     assignmentTtlSec: job.assignment_ttl_sec,
     deadlineAt: job.deadline_at,
+    mediaId: job.media_id,
     mediaDurationMs: job.media_duration_ms,
     source: job.source_id
       ? { id: job.source_id, attribution: job.source_attribution, license: job.source_license, url: job.source_url }

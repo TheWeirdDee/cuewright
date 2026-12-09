@@ -102,6 +102,7 @@ export interface JobSnapshot {
   accountMode?: string;
   assignmentTtlSec: number;
   deadlineAt: string;
+  mediaId: string;
   mediaDurationMs: number;
   source: { id: string; attribution: string; license: string; url: string } | null;
   isDemo: boolean;

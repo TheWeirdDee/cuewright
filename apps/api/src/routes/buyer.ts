@@ -431,6 +431,42 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     });
   });
 
+  // Delete the owner's recording and everything derived from it: the original, normalized audio, section clips,
+  // waveform, every worker result, the subtitle files and any edits. Signed links already handed out stop working
+  // because the objects are gone. On-chain receipts stay: they hold amounts, addresses and hashes, never audio or text.
+  app.delete("/v1/jobs/:id/data", async (req) => {
+    const { job } = await ownedJob(req, "jobs:write");
+    if (job.demo_session_id) throw new AppError("FORBIDDEN", "Demo jobs use a public licensed sample and stay published as evidence.");
+    const [m] = await ctx.sql<{ media_id: string; status: string }[]>`
+      select m.id as media_id, m.status from jobs j join media m on m.id = j.media_id where j.id = ${job.id}`;
+    if (!m) throw new AppError("NOT_FOUND", "That job doesn't exist.");
+    const jobs = await ctx.sql<{ id: string; status: string }[]>`select id, status from jobs where media_id = ${m.media_id}`;
+    if (jobs.some((j) => !["COMPLETE", "EXPIRED", "CANCELLED"].includes(j.status))) {
+      throw new AppError("STATE_CONFLICT", "This recording is still in use by a job that hasn't closed. Cancel it first, then delete.");
+    }
+    const ids = jobs.map((j) => j.id);
+    if (m.status === "DELETED") return { data: { deleted: true, alreadyDeleted: true, jobs: ids } };
+    const results = await ctx.sql<{ object_key: string }[]>`
+      select r.object_key from results r join assignments a on a.id = r.assignment_id where a.job_id = any(${ids}::uuid[])`;
+    const artifacts = await ctx.sql<{ object_key: string }[]>`select object_key from artifacts where job_id = any(${ids}::uuid[])`;
+    const keys = [`media/${m.media_id}`, ...results.map((r) => r.object_key), ...artifacts.map((a) => a.object_key), ...ids.map((id) => `jobs/${id}`)];
+    // Mark first, so nothing new is served while files are removed; removal is idempotent if this is retried.
+    await ctx.sql.begin(async (tx) => {
+      await tx`update media set status = 'DELETED', file_name = 'deleted-recording', waveform_key = null where id = ${m.media_id}`;
+      await tx`update jobs set title = 'Deleted recording' where id = any(${ids}::uuid[])`;
+      await tx`delete from revisions where job_id = any(${ids}::uuid[])`;
+      await tx`delete from artifacts where job_id = any(${ids}::uuid[])`;
+      for (const id of ids) {
+        await tx`insert into job_events (job_id, type, actor, message)
+          values (${id}, 'job.data_deleted', 'owner', 'You deleted the recording, its section clips, every transcript and the subtitle files. On-chain receipts remain; they hold amounts, addresses and hashes only.')`;
+      }
+    });
+    for (const k of keys) await ctx.storage.remove(k);
+    const left = (await Promise.all(keys.map((k) => ctx.storage.exists(k)))).filter(Boolean).length;
+    if (left) throw new AppError("INTERNAL", "Some files could not be removed. Retry the deletion.");
+    return { data: { deleted: true, alreadyDeleted: false, jobs: ids, objectsRemoved: keys.length } };
+  });
+
   app.get("/v1/jobs/:id/artifacts", async (req) => {
     const { p, job } = await ownedJob(req, "jobs:read");
     const rows = await ctx.sql<{ id: string; type: string; version: number; origin: string; sha256: string; object_key: string; created_at: Date }[]>`
