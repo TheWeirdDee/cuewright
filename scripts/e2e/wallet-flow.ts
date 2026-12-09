@@ -6,7 +6,9 @@
 //
 // Env: SITE (default https://cuewright-six.vercel.app), CHROME (path to Chrome), TEST_BUYER_KEYSTORE +
 //      KEYSTORE_PASSWORD_FILE or TEST_BUYER_PRIVATE_KEY, AEVUM_RPC_URL, BUDGET (default 0.12), HEADFUL=1,
-//      OWNER_ACTIONS=1 to revoke the agent and cancel mid-job instead of waiting for completion.
+//      OWNER_ACTIONS=1 to revoke the agent and cancel mid-job instead of waiting for completion,
+//      REVIEW=1 to choose "I approve each section": reject the first section shown, check that a stale or repeated
+//      decision is refused, approve every other version (including the replacement), then download the SRT.
 import puppeteer, { type Page } from "puppeteer-core";
 import { createPublicClient, createWalletClient, hexToString, http, isHex, type Hex } from "viem";
 import { AEVUM_CHAIN_ID, AEVUM_RPC_URL, aevumChain, explorerTx } from "@cuewright/aevum";
@@ -17,6 +19,7 @@ const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application
 const BUDGET = process.env.BUDGET || "0.12";
 /** OWNER_ACTIONS=1: after the first payment, revoke the agent and cancel from the job page (needs tQDAY for gas). */
 const OWNER_ACTIONS = process.env.OWNER_ACTIONS === "1";
+const REVIEW = process.env.REVIEW === "1";
 const chain = aevumChain(process.env.AEVUM_RPC_URL || AEVUM_RPC_URL);
 const account = loadRoleAccount("test-buyer");
 const rpc = createPublicClient({ chain, transport: http() });
@@ -104,17 +107,21 @@ async function main() {
     await page.goto(`${SITE}/app/jobs/new`, { waitUntil: "networkidle2" });
     log("wallet picker: choosing Cuewright E2E Wallet");
     await clickText(page, "Cuewright E2E Wallet");
-    await page.locator("::-p-text(1. Recording)").setTimeout(90_000).wait();
+    await page.locator("::-p-text(1. Choose audio)").setTimeout(90_000).wait();
     log("signed in with the wallet (SIWE)");
 
-    await page.locator("button.panel.card-hover").setTimeout(30_000).click();
+    await page.locator("button.well.card-hover").setTimeout(30_000).click();
     log("imported the licensed sample; waiting for it to be prepared");
-    await page.locator("::-p-text(2. Providers)").setTimeout(240_000).wait();
+    await page.locator("::-p-text(Workers who may transcribe it)").setTimeout(240_000).wait();
+    if (REVIEW) {
+      await clickText(page, "I approve each section");
+      log("review mode: I approve each section");
+    }
     const budget = await page.$("input.field.mono");
     if (!budget) throw new Error("budget field missing");
     await budget.click({ count: 3 });
     await budget.type(BUDGET);
-    await clickText(page, "Review payment");
+    await clickText(page, "Continue to approval");
     await page.waitForFunction(() => location.pathname.endsWith("/approve"), { timeout: 60_000 });
     const jobId = new URL(page.url()).pathname.split("/")[3]!;
     log(`job ${jobId}: reviewing the payment`);
@@ -125,7 +132,46 @@ async function main() {
 
     let last = "";
     let stage: "run" | "revoked" | "cancelling" = "run";
-    for (let i = 0; i < 120; i++) {
+    let rejected: { resultId: string; commitment: string; segmentIndex: number } | null = null;
+    const approved = new Set<string>();
+    for (let i = 0; i < (REVIEW ? 450 : 120); i++) {
+      if (REVIEW) {
+        const reviews = (await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}/reviews`, { credentials: "include" })).json(), jobId)) as {
+          data: { resultId: string; commitment: string; segmentIndex: number; attempt: number; status: string; textAvailable: boolean; cues: { text: string }[] }[];
+        };
+        for (const r of reviews.data.filter((x) => x.status === "PENDING" && x.textAvailable)) {
+          const label = `Section ${r.segmentIndex + 1}, attempt ${r.attempt}`;
+          const decision = !rejected ? "Reject" : "Approve and pay";
+          if (decision === "Approve and pay" && approved.has(r.resultId)) continue;
+          // Click the real button on the card the owner sees.
+          const card = await page.waitForSelector(`article[aria-label="${label}"]`, { timeout: 15_000 });
+          const btn = await card!.waitForSelector(`::-p-text(${decision})`, { timeout: 5_000 });
+          await btn!.click();
+          log(`owner: ${decision === "Reject" ? "rejected" : "approved"} ${label} (${r.cues.length} cues, commitment ${r.commitment.slice(0, 10)}…)`);
+          if (decision === "Reject") {
+            rejected = r;
+            await new Promise((res) => setTimeout(res, 1500));
+            const post = (body: unknown) =>
+              page.evaluate(async (args) => {
+                const me = await (await fetch("/v1/me", { credentials: "include" })).json();
+                const res = await fetch(`/v1/jobs/${args.id}/segments/${args.idx}/review`, {
+                  method: "POST", credentials: "include",
+                  headers: { "content-type": "application/json", "x-csrf-token": me.data.csrfToken },
+                  body: JSON.stringify(args.body),
+                });
+                return { status: res.status, body: await res.json() };
+              }, { id: jobId, idx: r.segmentIndex, body });
+            const again = await post({ resultId: r.resultId, commitment: r.commitment, decision: "REJECT" });
+            log(`check: repeating the rejection → ${again.status} recorded=${again.body?.data?.recorded}`);
+            if (again.status !== 200 || again.body?.data?.recorded !== false) throw new Error("repeated decision was not idempotent");
+            const flip = await post({ resultId: r.resultId, commitment: r.commitment, decision: "APPROVE" });
+            log(`check: approving the rejected version → ${flip.status} ${flip.body?.error?.message ?? ""}`);
+            if (flip.status !== 409) throw new Error("approving a rejected version was not refused");
+            const wrong = await post({ resultId: r.resultId, commitment: `0x${"0".repeat(64)}`, decision: "REJECT" });
+            log(`check: decision with a different commitment → ${wrong.status === 200 && wrong.body?.data?.recorded === false ? "already recorded, unchanged" : wrong.status}`);
+          } else approved.add(r.resultId);
+        }
+      }
       const job = (await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId)) as {
         data: { status: string; pauseReason?: string | null; segments: { state: string }[]; accounting: { paid: string; refunded: string; state: string; fundingTx: string | null; closeTx: string | null } | null };
       };
@@ -154,11 +200,32 @@ async function main() {
         log(`refunded ${d.accounting?.refunded ?? "-"} atomic`);
         log(`wallet requests signed: ${signed.join("; ")}`);
         if (d.status !== (OWNER_ACTIONS ? "CANCELLED" : "COMPLETE")) process.exitCode = 1;
+        if (REVIEW && d.status === "COMPLETE") {
+          const snap = (await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId)) as {
+            data: { attempts: { segmentIndex: number; nonce: string; state: string; provider: { name: string }; settleTx: string | null }[]; receipts: { event: string; segmentIndex: number | null; nonce: string | null }[] };
+          };
+          const settled = snap.data.receipts.filter((x) => x.event === "SegmentSettled");
+          for (const a of snap.data.attempts.filter((x) => x.segmentIndex === rejected?.segmentIndex)) {
+            const paid = settled.some((x) => x.segmentIndex === a.segmentIndex && String(x.nonce) === String(a.nonce));
+            log(`section ${a.segmentIndex + 1} attempt ${a.nonce} by ${a.provider.name}: ${a.state}, ${paid ? "paid on chain" : "not paid on chain"}${a.settleTx ? ` ${explorerTx(a.settleTx)}` : ""}`);
+          }
+          const perSeg = new Map<number, number>();
+          for (const x of settled) perSeg.set(x.segmentIndex!, (perSeg.get(x.segmentIndex!) ?? 0) + 1);
+          log(`SegmentSettled per section: ${[...perSeg.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k + 1}:${v}`).join(" ")}`);
+          if ([...perSeg.values()].some((v) => v !== 1)) process.exitCode = 1;
+          const srt = (await page.evaluate(async (id) => {
+            const r = await fetch(`/v1/jobs/${id}/artifacts/SRT/download`, { credentials: "include" });
+            return { status: r.status, text: await r.text() };
+          }, jobId)) as { status: number; text: string };
+          const cues = srt.text.split(/\r?\n\r?\n/).filter((b) => b.includes("-->")).length;
+          log(`SRT download: HTTP ${srt.status}, ${cues} cues`);
+          if (srt.status !== 200 || cues === 0) process.exitCode = 1;
+        }
         return;
       }
       await new Promise((r) => setTimeout(r, 4000));
     }
-    throw new Error("job did not finish in 10 minutes");
+    throw new Error(`job did not finish in ${REVIEW ? 30 : 8} minutes`);
   } catch (e) {
     const page = (await browser.pages()).at(-1);
     if (page) {
