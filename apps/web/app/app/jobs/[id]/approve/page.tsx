@@ -150,5 +150,5 @@ function Raw({ title, p }: { title: string; p: TypedPayload }) {
 }
 
 function Page({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-[1180px] px-5 pt-16 pb-24">{children}</div>;
+  return <div className="mx-auto max-w-[1180px] px-5 pt-8 pb-12">{children}</div>;
 }

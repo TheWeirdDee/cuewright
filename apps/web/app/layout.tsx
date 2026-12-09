@@ -4,6 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import { Footer, Header, TestnetBanner } from "@/components/chrome";
 import { Providers } from "@/components/providers";
 import { SmoothScroll } from "@/components/smooth-scroll";
+import { SiteOnly } from "@/components/site-chrome";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -26,12 +27,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <Providers>
-          <TestnetBanner />
-          <Header />
+          <SiteOnly>
+            <TestnetBanner />
+            <Header />
+          </SiteOnly>
           <main id="main" className="flex-1">
             {children}
           </main>
-          <Footer />
+          <SiteOnly>
+            <Footer />
+          </SiteOnly>
         </Providers>
       </body>
     </html>

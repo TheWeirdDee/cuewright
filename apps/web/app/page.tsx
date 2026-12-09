@@ -48,18 +48,18 @@ export default async function Home() {
             Live on Aevum Testnet
           </span>
           <h1 className="text-display max-sm:text-[44px] mt-6 intro max-w-[900px]" style={{ "--d": "40ms" } as CSS}>
-            Pay for subtitles that arrive.
+            Turn a recording into subtitles.
           </h1>
           <p className="text-[17px] sm:text-[18px] leading-[28px] text-ink-2 mt-5 max-w-[600px] intro" style={{ "--d": "100ms" } as CSS}>
-            Upload a recording and set one budget. Transcription workers are paid per segment, only when their work passes. If one stalls, the segment
-            goes to another worker and the stalled one is never paid.
+            Upload audio or video, set the most you&apos;ll spend, and get SRT and VTT files back. Each short section is transcribed by a worker who is
+            paid only when that section passes a check. If a worker stalls, another takes over and the stalled one is never paid.
           </p>
           <div className="flex flex-wrap justify-center gap-3 mt-8 intro" style={{ "--d": "160ms" } as CSS}>
             <Link href="/app/jobs/new" className="btn btn-primary">
-              Start a job
+              Upload a recording
             </Link>
             <Link href="/demo" className="btn btn-secondary">
-              Watch a live run
+              Try with a sample
             </Link>
           </div>
           {run ? (
@@ -217,8 +217,8 @@ export default async function Home() {
 
       {/* 6. What happens when a worker stalls */}
       <section className="mt-16 md:mt-20" aria-labelledby="stall-h">
-        <div className="grid lg:grid-cols-[0.9fr_1.1fr] gap-8 lg:gap-14 [&>*]:min-w-0">
-          <Reveal>
+        <div className="grid lg:grid-cols-[0.9fr_1.1fr] gap-8 lg:gap-14 [&>*]:min-w-0 items-start">
+          <Reveal className="lg:sticky lg:top-24">
             <p className="eyebrow">Recovery</p>
             <H2 id="stall-h" className="mt-3">
               What happens when a worker stalls
@@ -231,7 +231,7 @@ export default async function Home() {
               <>
                 <p className="text-small text-ink-3 mt-4">
                   This is the real record of segment {range(recovery.seg.startMs, recovery.seg.endMs)} from the run on {dateLabel(run!.run.finished_at)}.
-                  The interruption is a demo action: we told our own worker to stop answering so the recovery could be watched.
+                  The interruption is a demo action: Cuewright intentionally pauses its own test worker so the recovery can be watched.
                 </p>
                 <Link href={runHref} className="arrow-link inline-flex items-center gap-2 mt-5 text-small text-ink hover:text-copper transition-colors">
                   Open this run in Evidence <Arrow />
