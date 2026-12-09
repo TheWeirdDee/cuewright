@@ -4,6 +4,7 @@ import { explorerAddress, explorerTx } from "@cuewright/aevum";
 import { AppError } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
 import { jobSnapshot } from "../snapshot.ts";
+import { readIdentity } from "./identity.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   wav: "audio/wav",
@@ -51,18 +52,24 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/v1/providers", async () => {
     const rows = await ctx.sql`select p.id, p.slug, p.display_name, p.operator_note, p.payout_wallet, p.price_atomic_per_min, p.min_atomic, p.languages,
-        p.model_id, p.model_revision, p.capacity, p.registry_tx, p.identity_status, p.identity_id, p.identity_registry, p.active, p.paused, p.last_heartbeat_at,
+        p.model_id, p.model_revision, p.capacity, p.registry_tx, p.identity_status, p.identity_id::text, p.identity_registry, p.identity_tx, p.active, p.paused, p.last_heartbeat_at,
         (select count(*)::int from assignments a where a.provider_id = p.id and a.state = 'ACCEPTED') as accepted,
         (select count(*)::int from assignments a where a.provider_id = p.id and a.state = 'EXPIRED') as expired,
         (select count(*)::int from assignments a where a.provider_id = p.id and a.state = 'REJECTED') as rejected
       from providers p where p.active order by p.slug`;
+    const identities = await Promise.all(rows.map((r) => (r.identity_id !== null ? readIdentity(ctx, BigInt(r.identity_id), r.identity_tx) : null)));
     return {
-      data: rows.map((r) => ({
-        ...r,
-        payout_wallet: getAddress(r.payout_wallet),
-        registryTxUrl: r.registry_tx ? explorerTx(r.registry_tx, ctx.cfg.AEVUM_EXPLORER_URL) : null,
-        online: r.last_heartbeat_at ? Date.now() - new Date(r.last_heartbeat_at).getTime() < 30_000 : false,
-      })),
+      data: rows.map((r, i) => {
+        const identity = identities[i] ?? null;
+        return {
+          ...r,
+          payout_wallet: getAddress(r.payout_wallet),
+          registryTxUrl: r.registry_tx ? explorerTx(r.registry_tx, ctx.cfg.AEVUM_EXPLORER_URL) : null,
+          online: r.last_heartbeat_at ? Date.now() - new Date(r.last_heartbeat_at).getTime() < 30_000 : false,
+          // ERC-8004 identity read live from Aevum; payoutMatches compares it with the ProviderRegistry payout binding.
+          identity: identity ? { ...identity, payoutMatches: identity.agentWallet.toLowerCase() === String(r.payout_wallet).toLowerCase() } : null,
+        };
+      }),
     };
   });
 

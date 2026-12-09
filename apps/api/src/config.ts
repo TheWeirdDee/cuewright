@@ -36,6 +36,8 @@ export const configSchema = z.object({
   MAX_UPLOAD_BYTES: z.coerce.number().int().default(524_288_000),
   CONFIRMATION_DEPTH: z.coerce.number().int().min(0).default(2),
   DEMO_POOL_ADDRESS: addr.optional(),
+  /** ERC-8004 agentId of Cuewright's own procurement agent (scripts/ops/erc8004-register.ts). */
+  CUEWRIGHT_AGENT_ERC8004_ID: z.coerce.number().int().min(0).optional(),
   RELAYER_ADDRESS: addr.optional(),
   X402_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(false),
   PREVIEW_PROVIDER_ADDRESS: addr.optional(),

@@ -3,9 +3,17 @@
   "chainId": 44005,
   "explorer": "https://explorer-test.qday.info",
   "sourceCommit": "68e6f4f",
-  "compiler": { "solc": "0.8.28", "evmVersion": "shanghai", "foundry": "1.10.1" },
+  "compiler": {
+    "solc": "0.8.28",
+    "evmVersion": "shanghai",
+    "foundry": "1.10.1"
+  },
   "deployer": "0x4dE7421f591Df188f37A807A60e088F8f1687724",
-  "token": { "symbol": "tUSD8", "address": "0x456569838f1d43009A91ebA4263147Afd7233483", "decimals": 6 },
+  "token": {
+    "symbol": "tUSD8",
+    "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "decimals": 6
+  },
   "contracts": {
     "ProviderRegistry": {
       "address": "0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714",
@@ -17,7 +25,10 @@
       "address": "0x89B73619781bcf965C932fee7EFd8454aF271bB7",
       "tx": "0x4128c2fb8ceb79e44d70dab71c551a3c8fb649f4ec0f83dd7a99ec2e5aeb4be3",
       "block": 5270714,
-      "constructorArgs": { "token": "0x456569838f1d43009A91ebA4263147Afd7233483", "registry": "0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714" },
+      "constructorArgs": {
+        "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+        "registry": "0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714"
+      },
       "verified": "blockscout"
     }
   },
@@ -26,5 +37,35 @@
     "verifier": "0x4eBD1409FFcf029dF8dbc8b30C7B475AF14996Ad",
     "relayer": "0xe07315530B921796F368842DFA6d207E6D2b4cCD",
     "demoPool": "0xB191e4b4645754E7B5eeD41aF5f876F2E8b30095"
+  },
+  "erc8004": {
+    "label": "Self-deployed ERC-8004 reference registries (not an official QDay service)",
+    "source": "https://github.com/erc-8004/erc-8004-contracts@b9e466c250744a7e06b13dff9d3c2844ed64f825",
+    "sourceCommit": "pending",
+    "bootstrap": {
+      "address": "0x6F3dd02e51215940489e1978700d6821ba925eCB",
+      "tx": "0x31d0c6d798af815563cdf3d876bb81589f593ef9d1b6993697caf069de0a3a56",
+      "verified": "blockscout"
+    },
+    "IdentityRegistry": {
+      "address": "0xD0Ec886B9C1B55577f9306647110C3b2fc371192",
+      "tx": "0x4fa94caae4d7908a8ea31a2b05e85a94265a051e1540c61bd895f77024038f3f",
+      "block": 5280829,
+      "implementation": "0xe4F5b8e902Baa4511D4C1A36Fcd4f64Bd48E1b58",
+      "implementationTx": "0x61a7698bc919e939d8a20c5b236eeca2141548e8aaf9193b17894e98f8749405",
+      "proxy": "ERC1967 (UUPS), upgradeable by the deployer",
+      "verified": "blockscout",
+      "note": "ERC-721 agent identities; agentWallet defaults to the registering owner"
+    },
+    "ReputationRegistry": {
+      "address": "0x2d039ce8f0c528118876780423Bb56FA43101c47",
+      "tx": "0x0fb0cc9ffc9bd2e158875806c4f5e29c887affd1c0b656e279882340379a406a",
+      "block": 5280835,
+      "implementation": "0x6c1659cfA3e2522340af7D614c278041B61ae548",
+      "implementationTx": "0x24c069056b8fc06a40e50f128946c5b16e6bc6e8145c8996dd16d6a3376cb4a7",
+      "proxy": "ERC1967 (UUPS), upgradeable by the deployer",
+      "verified": "blockscout",
+      "note": "Cuewright's agent records per-job outcome feedback for each worker"
+    }
   }
 }

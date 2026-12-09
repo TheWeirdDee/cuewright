@@ -14,6 +14,7 @@ import { registerBuyerRoutes } from "./routes/buyer.ts";
 import { registerProviderRoutes } from "./routes/provider.ts";
 import { registerVerifierRoutes } from "./routes/verifier.ts";
 import { registerPublicRoutes } from "./routes/public.ts";
+import { registerIdentityRoutes } from "./routes/identity.ts";
 import { registerDemoRoutes } from "./routes/demo.ts";
 
 declare module "fastify" {
@@ -119,6 +120,7 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
 
   registerAuth(app, ctx);
   registerPublicRoutes(app, ctx);
+  registerIdentityRoutes(app, ctx);
   registerBuyerRoutes(app, ctx);
   registerProviderRoutes(app, ctx);
   registerVerifierRoutes(app, ctx);

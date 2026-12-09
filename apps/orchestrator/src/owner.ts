@@ -1,6 +1,7 @@
 import { formatTusd8 } from "@cuewright/shared";
 import { assemble } from "./artifacts.ts";
 import { emit, type Orch } from "./ctx.ts";
+import { recordWorkerFeedback } from "./reputation.ts";
 
 const CANCELLED = "1"; // JobSettlement.CloseReason.Cancelled
 
@@ -26,6 +27,7 @@ export async function followOwnerActions(o: Orch, job: { id: string; chain_job_i
         actor: "owner",
         data: { paidAtomic: cj.paid, refundAtomic: cj.refunded },
       });
+      await recordWorkerFeedback(o, job.id, o.cfg.APP_URL).catch((e) => o.log("feedback not recorded", { jobId: job.id, err: e instanceof Error ? e.message : String(e) }));
     }
     return true;
   }

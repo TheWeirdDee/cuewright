@@ -24,10 +24,20 @@ interface Provider {
   accepted: number;
   expired: number;
   rejected: number;
+  identity: {
+    agentId: string;
+    registry: string;
+    owner: string;
+    agentWallet: string;
+    tokenURI: string;
+    payoutMatches: boolean;
+    reputation: { count: number; averageAcceptedPercent: number | null; client: string };
+    urls: { registry: string; tx: string | null };
+  } | null;
 }
 
 const IDENTITY: Record<string, string> = {
-  identity_linked: "Registered identity",
+  identity_linked: "ERC-8004 identity registered",
   registry_confirmed: "Payout wallet verified",
   unregistered: "Identity unavailable - application registration only",
 };
@@ -39,7 +49,10 @@ export default async function Providers() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-h1">Providers</h1>
-          <p className="text-ink-2 mt-3 max-w-[640px]">Transcription workers registered on Aevum. Prices are what each provider publishes; counts are their real record on this deployment.</p>
+          <p className="text-ink-2 mt-3 max-w-[640px]">
+            Transcription workers registered on Aevum. Prices are what each worker publishes; identity and reputation are read live from the
+            ERC-8004 registries on Aevum Testnet (self-deployed reference contracts, not a QDay service).
+          </p>
         </div>
         <Link className="btn btn-secondary" href="/provider">
           Run a transcription worker
@@ -68,7 +81,35 @@ export default async function Providers() {
                   {p.model_id}@{p.model_revision.slice(0, 7)}
                 </dd>
                 <dt className="text-ink-2">Identity</dt>
-                <dd>{IDENTITY[p.identity_status] ?? p.identity_status}</dd>
+                <dd>
+                  {p.identity ? (
+                    <>
+                      <a className="link" href={p.identity.tokenURI} target="_blank" rel="noreferrer">
+                        ERC-8004 agent #{p.identity.agentId}
+                      </a>{" "}
+                      <a className="text-ink-3 hover:text-ink text-[12px]" href={p.identity.urls.registry} target="_blank" rel="noreferrer">
+                        registry ↗
+                      </a>
+                    </>
+                  ) : (
+                    IDENTITY[p.identity_status] ?? p.identity_status
+                  )}
+                </dd>
+                {p.identity ? (
+                  <>
+                    <dt className="text-ink-2">Payout binding</dt>
+                    <dd className={p.identity.payoutMatches ? "text-paid" : "text-hold"}>
+                      {p.identity.payoutMatches ? "agentWallet matches the ProviderRegistry payout" : "agentWallet differs from the payout wallet"}
+                    </dd>
+                    <dt className="text-ink-2">On-chain reputation</dt>
+                    <dd>
+                      {p.identity.reputation.count
+                        ? `${p.identity.reputation.averageAcceptedPercent?.toFixed(0)}% accepted on average over ${p.identity.reputation.count} job${p.identity.reputation.count === 1 ? "" : "s"}`
+                        : "No feedback recorded yet"}
+                      <span className="text-ink-3"> · from Cuewright&apos;s agent</span>
+                    </dd>
+                  </>
+                ) : null}
                 <dt className="text-ink-2">Registration</dt>
                 <dd>{p.registry_tx ? <HashServer value={p.registry_tx} /> : <span className="text-ink-3">not recorded</span>}</dd>
                 <dt className="text-ink-2">Record here</dt>
@@ -76,7 +117,7 @@ export default async function Providers() {
                   {p.accepted} paid · {p.expired} expired · {p.rejected} not accepted
                 </dd>
               </dl>
-              <p className="text-small text-ink-3 mt-3">Identity does not guarantee quality.</p>
+              <p className="text-small text-ink-3 mt-3">Identity does not guarantee quality. Payouts follow the ProviderRegistry binding, never this identity.</p>
             </li>
           ))}
         </ul>

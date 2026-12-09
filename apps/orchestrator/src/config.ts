@@ -23,6 +23,8 @@ export const configSchema = z.object({
   TICK_MS: z.coerce.number().int().min(500).default(2000),
   RECONCILE_MS: z.coerce.number().int().min(500).default(3000),
   DEMO_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(true),
+  /** Public site address; ERC-8004 feedbackURIs point here. Feedback is skipped when unset. */
+  APP_URL: z.string().url().optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;

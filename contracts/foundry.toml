@@ -9,9 +9,14 @@ evm_version = "shanghai"
 optimizer = true
 optimizer_runs = 200
 via_ir = false
+# The vendored ERC-8004 reputation registry only compiles through the IR pipeline; everything else,
+# including the deployed JobSettlement and ProviderRegistry, keeps the legacy pipeline and its bytecode.
+additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
+compilation_restrictions = [{ paths = "src/vendor/erc8004/ReputationRegistryUpgradeable.sol", via_ir = true }]
 bytecode_hash = "ipfs"
 remappings = [
   "@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/",
+  "@openzeppelin/contracts-upgradeable/=node_modules/@openzeppelin/contracts-upgradeable/",
   "forge-std/=node_modules/forge-std/src/",
 ]
 fs_permissions = [{ access = "read", path = "./test/vectors" }, { access = "read-write", path = "../deployments" }]

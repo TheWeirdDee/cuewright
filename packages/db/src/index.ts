@@ -47,3 +47,5 @@ export async function withAdvisoryLock<T>(sql: Sql, key: string, fn: (tx: TxSql)
     return fn(tx);
   }) as Promise<T>;
 }
+
+export { workerOutcome } from "./outcomes.ts";

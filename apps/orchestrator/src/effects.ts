@@ -6,6 +6,7 @@ import { assemble } from "./artifacts.ts";
 import { emit, enqueue, Later, rangeOf, type Orch } from "./ctx.ts";
 import { paidMessage } from "./dispatch.ts";
 import { fundedMessage, onFundFailed } from "./funding.ts";
+import { recordWorkerFeedback } from "./reputation.ts";
 
 interface SegCtx {
   job_id: string;
@@ -144,6 +145,7 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
             totals = ${o.sql.json({ paidAtomic: cjob.paid.toString(), refundAtomic: cjob.refunded.toString(), settled: cjob.settledCount, segments: cjob.segmentCount, closeTx: tx } as never)}
           where job_id = ${job.id}`;
         if (job.demo_session_id) await enqueue(o, "demo.return", `demo.return:${job.demo_session_id}`, { demoSessionId: job.demo_session_id }, 5);
+        await recordWorkerFeedback(o, job.id, o.cfg.APP_URL).catch((e) => o.log("feedback not recorded", { jobId: job.id, err: e instanceof Error ? e.message : String(e) }));
       }
       return;
     }

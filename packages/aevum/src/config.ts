@@ -10,6 +10,11 @@ export const TUSD8_EIP712 = { name: "tUSD8", version: "2" } as const;
 /** Canonical ERC-4337 v0.7 EntryPoint; code present on Aevum (deployed by the standard CREATE2 deployer). */
 export const ENTRYPOINT_V07 = getAddress("0x0000000071727De22E5E9d8BAf0edAc6f37da032");
 export const MAX_LOG_RANGE = 1000n;
+/** Self-deployed ERC-8004 reference registries (contracts/deployments/aevum-testnet.json), not a QDay service. */
+export const IDENTITY_REGISTRY_ADDRESS = getAddress("0xD0Ec886B9C1B55577f9306647110C3b2fc371192");
+export const REPUTATION_REGISTRY_ADDRESS = getAddress("0x2d039ce8f0c528118876780423Bb56FA43101c47");
+/** CAIP-10 style registry reference used in ERC-8004 registration files. */
+export const IDENTITY_REGISTRY_REF = `eip155:44005:${IDENTITY_REGISTRY_ADDRESS}`;
 
 export function aevumChain(rpcUrl: string = AEVUM_RPC_URL): Chain {
   return defineChain({
