@@ -42,6 +42,14 @@ export const configSchema = z.object({
   X402_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(false),
   PREVIEW_PROVIDER_ADDRESS: addr.optional(),
   PREVIEW_PRICE_ATOMIC: z.coerce.bigint().default(10_000n),
+  /** Ceiling on preview orders created in any 24 hours (each runs a real transcription). */
+  PREVIEW_DAILY_LIMIT: z.coerce.number().int().min(0).default(60),
+  /** Key of the self-hosted x402 facilitator (facilitator role). Its own gas pays for settlement. */
+  X402_FACILITATOR_PRIVATE_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
+  /** Facilitator the preview resource settles through; defaults to this process's own facilitator routes. */
+  X402_FACILITATOR_URL: z.string().url().optional(),
+  PYTHON_BIN: z.string().default("python"),
+  WORKERS_DIR: z.string().default("../../workers"),
 });
 
 export type Config = z.infer<typeof configSchema>;

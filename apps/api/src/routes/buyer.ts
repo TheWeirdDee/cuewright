@@ -8,7 +8,7 @@ import { getAddress, type Hex } from "viem";
 import { csvRow } from "@cuewright/captions";
 import { AppError, formatTusd8, parseAtomic, uuid } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
-import { requireUser, requireWorkspace } from "../auth.ts";
+import { requireDrafter, requireUser, requireWorkspace } from "../auth.ts";
 import { createJob, deserializeMandate, fundingIntent, verifyFundingSignatures } from "../jobs.ts";
 import { jobSnapshot, receiptsFor } from "../snapshot.ts";
 import { withIdempotency } from "../idempotency.ts";
@@ -77,7 +77,7 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
   }));
 
   app.post("/v1/samples/:id/import", async (req) => {
-    const p = requireUser(req);
+    const p = await requireDrafter(ctx, req);
     const mediaId = await importSample(ctx, p.workspaceId, p.userId, (req.params as { id: string }).id);
     return { data: { mediaId } };
   });
@@ -144,7 +144,7 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post("/v1/jobs", async (req, reply) => {
-    const p = requireUser(req);
+    const p = await requireDrafter(ctx, req);
     return withIdempotency(ctx, req, reply, `user:${p.userId}`, async () => {
       const body = createJobBody.parse(req.body);
       const res = await createJob(ctx, {
@@ -159,7 +159,8 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
         assignmentTtlSec: 120,
         deadlineMinutes: body.deadlineMinutes,
       });
-      return { status: 201, body: { data: { jobId: res.id, chainJobId: res.chainJobId, estimateAtomic: res.estimateAtomic.toString(), segments: res.segments } } };
+      const approveUrl = `${ctx.cfg.APP_URL.replace(/\/$/, "")}/app/jobs/${res.id}/approve`;
+      return { status: 201, body: { data: { jobId: res.id, chainJobId: res.chainJobId, estimateAtomic: res.estimateAtomic.toString(), segments: res.segments, approveUrl } } };
     });
   });
 

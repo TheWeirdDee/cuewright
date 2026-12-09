@@ -1,0 +1,24 @@
+{
+  "name": "@cuewright/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Typed client for the Cuewright API, with an x402 v2 (exact, EIP-3009) payer for the paid caption preview.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./x402": "./src/x402.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

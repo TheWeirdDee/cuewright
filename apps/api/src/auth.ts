@@ -175,6 +175,24 @@ export function requireWorkspace(req: FastifyRequest, scope: "jobs:read" | "jobs
   return p as Principal & { workspaceId: string };
 }
 
+/**
+ * Who may draft a job: a signed-in owner, or an agent key with the jobs:draft scope acting for its workspace owner.
+ * A draft moves no money: funding needs the owner's own wallet signatures on the approve page.
+ */
+export async function requireDrafter(ctx: Ctx, req: FastifyRequest): Promise<{ userId: string; workspaceId: string; wallet: string }> {
+  const p = req.principal;
+  if (p?.kind === "user" && p.userId && p.workspaceId && p.wallet) return { userId: p.userId, workspaceId: p.workspaceId, wallet: p.wallet };
+  if (p?.kind === "apikey" && p.workspaceId) {
+    if (!p.scopes.includes("jobs:draft")) throw new AppError("FORBIDDEN", "This key lacks the jobs:draft scope.");
+    const [o] = await ctx.sql<{ user_id: string; wallet_address: string }[]>`
+      select m.user_id, u.wallet_address from memberships m join users u on u.id = m.user_id
+      where m.workspace_id = ${p.workspaceId} and m.role = 'OWNER' and u.status = 'active' order by m.created_at limit 1`;
+    if (!o) throw new AppError("FORBIDDEN", "This workspace has no active owner.");
+    return { userId: o.user_id, workspaceId: p.workspaceId, wallet: o.wallet_address };
+  }
+  throw new AppError("UNAUTHENTICATED", "Sign in or use an agent key with the jobs:draft scope.");
+}
+
 export function requireProvider(req: FastifyRequest, scope: "provider:quote" | "provider:work"): Principal & { providerId: string } {
   const p = req.principal;
   if (!p || p.kind !== "provider" || !p.providerId) throw new AppError("UNAUTHENTICATED", "A provider API key is required.");

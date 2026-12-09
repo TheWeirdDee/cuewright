@@ -9,8 +9,10 @@
     "@cuewright/agent": "workspace:*",
     "@cuewright/captions": "workspace:*",
     "@cuewright/db": "workspace:*",
+    "@cuewright/sdk": "workspace:*",
     "@cuewright/settlement": "workspace:*",
     "@cuewright/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "tsx": "4.23.15",
     "viem": "2.58.10"
   },

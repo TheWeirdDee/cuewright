@@ -41,7 +41,7 @@
   "erc8004": {
     "label": "Self-deployed ERC-8004 reference registries (not an official QDay service)",
     "source": "https://github.com/erc-8004/erc-8004-contracts@b9e466c250744a7e06b13dff9d3c2844ed64f825",
-    "sourceCommit": "pending",
+    "sourceCommit": "4ecf84a",
     "bootstrap": {
       "address": "0x6F3dd02e51215940489e1978700d6821ba925eCB",
       "tx": "0x31d0c6d798af815563cdf3d876bb81589f593ef9d1b6993697caf069de0a3a56",

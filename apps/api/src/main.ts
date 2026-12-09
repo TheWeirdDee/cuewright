@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
-import { createPublicClient, http, type PublicClient } from "viem";
+import { createPublicClient, getAddress, http, type PublicClient } from "viem";
 import { ZodError } from "zod";
 import { aevumChain } from "@cuewright/aevum";
 import { connect } from "@cuewright/db";
@@ -16,6 +16,9 @@ import { registerVerifierRoutes } from "./routes/verifier.ts";
 import { registerPublicRoutes } from "./routes/public.ts";
 import { registerIdentityRoutes } from "./routes/identity.ts";
 import { registerDemoRoutes } from "./routes/demo.ts";
+import { registerPreviewRoutes } from "./routes/preview.ts";
+import { registerKeyRoutes } from "./routes/keys.ts";
+import { Facilitator } from "./x402/facilitator.ts";
 
 declare module "fastify" {
   interface FastifyContextConfig {
@@ -125,6 +128,11 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
   registerProviderRoutes(app, ctx);
   registerVerifierRoutes(app, ctx);
   registerDemoRoutes(app, ctx);
+  registerKeyRoutes(app, ctx);
+  const facilitator = cfg.X402_FACILITATOR_PRIVATE_KEY && cfg.PREVIEW_PROVIDER_ADDRESS
+    ? new Facilitator(ctx.chain, cfg.AEVUM_RPC_URL, cfg.X402_FACILITATOR_PRIVATE_KEY as `0x${string}`, [getAddress(cfg.PREVIEW_PROVIDER_ADDRESS)])
+    : null;
+  registerPreviewRoutes(app, ctx, facilitator);
   return { app, ctx };
 }
 

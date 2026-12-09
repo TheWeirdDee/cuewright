@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { getAddress } from "viem";
-import { explorerAddress, explorerTx } from "@cuewright/aevum";
+import { IDENTITY_REGISTRY_ADDRESS, REPUTATION_REGISTRY_ADDRESS, explorerAddress, explorerTx } from "@cuewright/aevum";
 import { AppError } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
 import { jobSnapshot } from "../snapshot.ts";
@@ -42,7 +42,10 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: Ctx) {
       contracts: {
         jobSettlement: { address: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), explorerUrl: explorerAddress(ctx.cfg.SETTLEMENT_ADDRESS, ctx.cfg.AEVUM_EXPLORER_URL) },
         providerRegistry: { address: getAddress(ctx.cfg.PROVIDER_REGISTRY_ADDRESS), explorerUrl: explorerAddress(ctx.cfg.PROVIDER_REGISTRY_ADDRESS, ctx.cfg.AEVUM_EXPLORER_URL) },
+        erc8004IdentityRegistry: { address: getAddress(IDENTITY_REGISTRY_ADDRESS), explorerUrl: explorerAddress(IDENTITY_REGISTRY_ADDRESS, ctx.cfg.AEVUM_EXPLORER_URL), kind: "self-deployed ERC-8004 reference registry" },
+        erc8004ReputationRegistry: { address: getAddress(REPUTATION_REGISTRY_ADDRESS), explorerUrl: explorerAddress(REPUTATION_REGISTRY_ADDRESS, ctx.cfg.AEVUM_EXPLORER_URL), kind: "self-deployed ERC-8004 reference registry" },
       },
+      x402: ctx.cfg.X402_ENABLED ? { kind: "self-hosted x402 facilitator", url: `${ctx.cfg.APP_URL.replace(/\/$/, "")}/v1/x402/facilitator`, network: `eip155:${ctx.cfg.AEVUM_CHAIN_ID}`, scheme: "exact" } : null,
       agent: getAddress(ctx.cfg.AGENT_ADDRESS),
       verifier: getAddress(ctx.cfg.VERIFIER_ADDRESS),
       deployBlock: ctx.cfg.DEPLOY_BLOCK.toString(),
