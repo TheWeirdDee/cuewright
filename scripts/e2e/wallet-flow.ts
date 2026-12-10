@@ -6,6 +6,7 @@
 //
 // Env: SITE (default https://cuewright-six.vercel.app), CHROME (path to Chrome), TEST_BUYER_KEYSTORE +
 //      KEYSTORE_PASSWORD_FILE or TEST_BUYER_PRIVATE_KEY, AEVUM_RPC_URL, BUDGET (default 0.12), HEADFUL=1,
+//      CHROME_ARGS (extra Chrome flags, separated by ;),
 //      OWNER_ACTIONS=1 to revoke the agent and cancel mid-job instead of waiting for completion,
 //      REVIEW=1 to choose "I approve each section": reject the first section shown, check that a stale or repeated
 //      decision is refused, approve every other version (including the replacement), then download the SRT.
@@ -163,7 +164,7 @@ async function deletionCheck(page: Page, jobId: string) {
 }
 
 async function main() {
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: process.env.HEADFUL ? false : true, args: ["--window-size=1280,900"] });
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: process.env.HEADFUL ? false : true, args: ["--window-size=1280,900", ...(process.env.CHROME_ARGS || "").split(";").filter(Boolean)] });
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 900 });

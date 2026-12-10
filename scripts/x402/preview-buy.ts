@@ -60,21 +60,32 @@ const tx = paid.settlement?.transaction ?? "";
 if (tx) log(`settlement ${explorerTx(tx as `0x${string}`)}`);
 const preview = paid.body.data.preview;
 log("preview", { language: preview.language, window: preview.window, model: preview.model.id, cues: preview.cues.map((c) => c.text) });
-const after = await bal(buyer.address);
-const providerAfter = await bal(req.payTo);
+// The public RPC can answer "latest" from an older block, so read balances at a block known to include the payment.
+const paidAt = (await chain.waitForTransactionReceipt({ hash: tx as `0x${string}` })).blockNumber;
+const balAt = async (a: string, block: bigint) => {
+  for (let i = 0; (await chain.getBlockNumber({ cacheTime: 0 })) < block; i++) {
+    if (i > 60) throw new Error(`The RPC hasn't reached block ${block}.`);
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  return (await chain.readContract({ address: TUSD8_ADDRESS, abi: erc20Abi, functionName: "balanceOf", args: [getAddress(a)], blockNumber: block })) as bigint;
+};
+/** The balance a few blocks from now, so a second charge would have landed. */
+const balLater = async (a: string) => balAt(a, (await chain.getBlockNumber({ cacheTime: 0 })) + 5n);
+const after = await balAt(buyer.address, paidAt);
+const providerAfter = await balAt(req.payTo, paidAt);
 check(before - after === BigInt(req.amount), `buyer paid exactly ${req.amount} atomic (${before - after})`);
 check(providerAfter - providerBefore === BigInt(req.amount), `payTo received exactly ${req.amount} atomic (${providerAfter - providerBefore})`);
 
 // 4. Repeat the same request: same preview, no second charge.
 const again = await client.retrievePaidPreview(order.id, paid.paymentHeader!);
 check(again.status === 200 && JSON.stringify(again.body.data.preview) === JSON.stringify(preview), "repeating the same PAYMENT-SIGNATURE returns the same preview");
-check((await bal(buyer.address)) === after, "and charges nothing more");
+check((await balLater(buyer.address)) === after, "and charges nothing more");
 
 // 5. The same payment can't be used for a different order.
 const other = await client.createPreviewOrder({ sampleId, startMs: 15_000, durationMs: 5_000 });
 const rReuse = await fetch(other.resourceUrl, { headers: { "payment-signature": paid.paymentHeader! } });
 check(rReuse.status !== 200, `reusing the payment on another order is refused (${rReuse.status})`);
-check((await bal(buyer.address)) === after, "and charges nothing");
+check((await balLater(buyer.address)) === after, "and charges nothing");
 
 const final = await client.previewOrder(order.id);
 log("order after payment", { state: final.state, payer: final.payer, txUrl: final.txUrl });
