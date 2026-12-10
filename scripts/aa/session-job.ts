@@ -90,7 +90,7 @@ async function sessionOp(account: Address, calls: { target: Address; value: bigi
     nonce: (await pub.readContract({ address: ENTRYPOINT_V07, abi: entryPointAbi, functionName: "getNonce", args: [account, 0n] })) as bigint,
     initCode: "0x",
     callData: encodeFunctionData({ abi: scopedAccountAbi, functionName: "executeBatch", args: [calls] }),
-    accountGasLimits: packed(200_000n, 700_000n), // verificationGasLimit | callGasLimit
+    accountGasLimits: packed(400_000n, 700_000n), // verificationGasLimit | callGasLimit
     preVerificationGas: 60_000n,
     gasFees: packed(1_000_000_000n, 1_000_000_000n), // maxPriorityFeePerGas | maxFeePerGas
     paymasterAndData: "0x",
