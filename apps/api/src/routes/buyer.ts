@@ -335,8 +335,12 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!tx || tx.to?.toLowerCase() !== ctx.cfg.SETTLEMENT_ADDRESS.toLowerCase() || !tx.input.includes(job.chain_job_id.slice(2))) {
       throw new AppError("VALIDATION_FAILED", "That transaction is not an action on this job.");
     }
-    await ctx.sql`insert into job_events (job_id, type, actor, message, tx_hash) values (${job.id}, 'owner.action', 'owner',
-      'Aevum hasn''t confirmed this yet. We''re checking before doing anything again.', ${txHash})`;
+    const { toFunctionSelector } = await import("viem");
+    const selector = tx.input.slice(0, 10).toLowerCase();
+    const what =
+      selector === toFunctionSelector("cancel(bytes32)") ? "You sent a cancel" : selector === toFunctionSelector("revoke(bytes32)") ? "You sent a revoke" : "You sent an action";
+    const message = `${what} from your wallet. Waiting for Aevum to confirm it.`;
+    await ctx.sql`insert into job_events (job_id, type, actor, message, tx_hash) values (${job.id}, 'owner.action', 'owner', ${message}, ${txHash})`;
     return { data: { txHash } };
   });
 
