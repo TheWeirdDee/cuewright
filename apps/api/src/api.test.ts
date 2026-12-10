@@ -356,6 +356,26 @@ describe.skipIf(!TEST_DATABASE_URL)("API", () => {
     expect((await call("/v1/provider/workers/w1/claim")).statusCode).toBe(200);
   });
 
+  it("arms the demo interruption at claim time after the first payment, once only", async () => {
+    const j = await seedJob(sql, { isDemo: true, segments: 3 });
+    const provider = j.providers[0]!.id;
+    await sql`update providers set slug = ${`drill-${crypto.randomUUID()}`} where slug = 'cuewright-a'`;
+    await sql`update providers set slug = 'cuewright-a' where id = ${provider}`;
+    await sql`update jobs set stall_scenario = '{"providerSlug":"cuewright-a","afterPaid":1}'::jsonb where id = ${j.jobId}`;
+    await seedAssignment(sql, { jobId: j.jobId, segmentId: j.segments[0]!, providerId: provider, state: 'ACCEPTED' });
+    const next = await seedAssignment(sql, { jobId: j.jobId, segmentId: j.segments[1]!, providerId: provider });
+    const { token } = await issueApiKey(ctx, { providerId: provider }, "drill", ["provider:work"]);
+    const call = (url: string, payload?: object) => app.inject({ method: "POST", url, headers: { authorization: `Bearer ${token}` }, ...(payload ? { payload } : {}) });
+    await call('/v1/provider/workers/drill/heartbeat', { modelDigest: 'm', hardware: 'h', softwareVersion: '1', capacity: 1 });
+    const claim = await call('/v1/provider/workers/drill/claim');
+    expect(claim.statusCode).toBe(200);
+    expect(claim.json().data).toMatchObject({ assignmentId: next.assignmentId, interrupt: true });
+    expect(await sql`select seq from job_events where job_id = ${j.jobId} and type = 'demo.interrupt'`).toHaveLength(1);
+    await sql`update assignments set state = 'EXPIRED' where id = ${next.assignmentId}`;
+    await seedAssignment(sql, { jobId: j.jobId, segmentId: j.segments[2]!, providerId: provider });
+    expect((await call('/v1/provider/workers/drill/claim')).json().data.interrupt).toBe(false);
+  });
+
   describe("paid previews (x402)", () => {
     const buyer = privateKeyToAccount(generatePrivateKey());
     const req = exactRequirements(10_000n, payTo, 300);

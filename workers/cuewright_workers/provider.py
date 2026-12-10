@@ -112,6 +112,8 @@ class Worker:
         aid = a["assignmentId"]
         with self.lock:
             self.working = aid
+            if a.get("interrupt"):
+                self.interrupt = aid
         log("claimed", assignment=aid, segment=a["segmentIndex"], nonce=a["attemptNonce"], deadline=a["chainDeadline"])
         clip = self.api.download(a["clip"]["url"])
         if "0x" + hashlib.sha256(clip).hexdigest() != a["clipSha256"].lower():

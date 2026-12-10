@@ -155,7 +155,20 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
         update assignments set state = 'CLAIMED', worker_instance_id = ${inst.id}, lease_id = gen_random_uuid(),
           lease_until = least(now() + make_interval(secs => ${LEASE_SEC}), to_timestamp(chain_deadline)), last_heartbeat_at = now(), updated_at = now()
         where id = ${a.id} returning id, lease_id`;
-      return row!;
+      // Arm the controlled demo drill before returning work. A fast model can
+      // finish between orchestrator polls, so triggering only after CLAIMED races it.
+      await tx`select j.id from jobs j join assignments a on a.job_id = j.id
+        where a.id = ${row!.id} and j.demo_session_id is not null and j.stall_scenario is not null for update of j`;
+      const stopped = await tx`update assignments a set failure_code = 'DEMO_STALL_REQUESTED', updated_at = now()
+        from jobs j, providers p
+        where a.id = ${row!.id} and j.id = a.job_id and p.id = a.provider_id
+          and j.demo_session_id is not null and p.slug in ('cuewright-a', 'cuewright-b')
+          and j.stall_scenario->>'providerSlug' = p.slug and a.attempt_nonce = 1
+          and not exists (select 1 from assignments x where x.job_id = j.id and x.failure_code = 'DEMO_STALL_REQUESTED')
+          and (select count(*) from assignments x where x.job_id = j.id and x.provider_id = a.provider_id and x.state = 'ACCEPTED')
+            >= coalesce((j.stall_scenario->>'afterPaid')::int, 1)
+        returning a.id`;
+      return { ...row!, interrupt: stopped.length > 0 };
     });
     if (!claimed) {
       reply.code(204);
@@ -166,11 +179,15 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
     const range = formatTimeRange(Number(a.core_start_sample) / 16, Number(a.core_end_sample) / 16);
     await ctx.sql`insert into job_events (job_id, type, segment_idx, attempt_nonce, actor, message)
       values (${a.job_id}, 'assignment.claimed', ${a.idx}, ${a.attempt_nonce.toString()}, ${"provider:" + p.providerId}, ${`${a.provider_name} is transcribing ${range}.`})`;
+    if (claimed.interrupt) await ctx.sql`insert into job_events (job_id, type, segment_idx, attempt_nonce, actor, message)
+      values (${a.job_id}, 'demo.interrupt', ${a.idx}, ${a.attempt_nonce.toString()}, 'demo',
+        'Controlled interruption: our demo worker was told to stop answering. Its assignment will expire on Aevum and the section will be reassigned.')`;
     const [job] = await ctx.sql<{ language: string }[]>`select language from jobs where id = ${a.job_id}`;
     return {
       data: {
         assignmentId: a.id,
         leaseId: claimed.lease_id,
+        interrupt: claimed.interrupt,
         chainId: ctx.cfg.AEVUM_CHAIN_ID,
         settlement: settlement(),
         jobId: a.chain_job_id,

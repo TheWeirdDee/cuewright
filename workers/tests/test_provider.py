@@ -49,3 +49,14 @@ def test_never_hands_back_work_in_progress():
     w = make_worker(working="a1")
     w.hand_back(REL)
     assert w.api.calls == []
+
+
+def test_controlled_demo_interruption_is_armed_before_fast_inference():
+    w = make_worker()
+    w.worker_id, w.interrupt = "w1", None
+    claim = {"assignmentId": "a1", "segmentIndex": 0, "attemptNonce": "1", "chainDeadline": 1900000000,
+             "interrupt": True, "clip": {"url": "/clip"}, "clipSha256": "mismatch"}
+    w.api.post = lambda path: (200, {"data": claim})
+    w.api.download = lambda url: b"audio"
+    assert w.work_once() is True  # stop at the audio digest check; no model or network is needed
+    assert w.interrupted("a1") is True
