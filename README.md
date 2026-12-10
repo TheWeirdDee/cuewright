@@ -358,6 +358,8 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 
 **Reliability so far:** 4 of 6 published recovery runs finished every segment. The two that didn't (both early on 9 Dec, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 2 min 47 s, 2 min 57 s, 4 min 46 s and 13 min 11 s from start to last payment. The spread comes mostly from how long the hosted CPU workers take and from the assignment's expiry window after a stall. Stalled workers were paid nothing in every run.
 
+**Every funded job on the hosted service (9 Dec 2026):** 19 in total. 14 finished every section. 2 were cancelled by their owner, and their finished sections stayed paid. 3 expired: the two early recovery runs above, and one reviewed job that waited for an approval the page couldn't yet give (the approve buttons came in `1a049c5`). Every expired or cancelled job refunded its unspent budget on chain. Five more jobs were quoted but never funded. This count comes from the service's database and is not published per job.
+
 | What | Result | Transactions |
 |---|---|---|
 | Hosted recovery run `run_ea9d006d6402` | 5/5 segments, worker A stalled on segment 2 and was replaced; 0.074529 tUSD8 paid, 0.075471 refunded; `judge-verify` passes | [replacement paid](https://explorer-test.qday.info/tx/0xf0c954765bddb8cb41b9537552af54cf43a7b20b24a569e0859b1bb62e8732ea) · [close](https://explorer-test.qday.info/tx/0x405f51ec9a9e04ab8575bd97696a0168dd673a49d113c50c909066dfdc13e01b) |
