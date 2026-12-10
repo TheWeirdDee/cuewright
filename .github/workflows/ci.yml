@@ -35,6 +35,23 @@ jobs:
       - run: pnpm -r run test
       - name: Web production build
         run: pnpm --filter @cuewright/web build
+      - uses: browser-actions/setup-chrome@v1
+        id: chrome
+      - name: Browser error handling on phone and desktop
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          CHROME_ARGS: --no-sandbox
+          SITE: http://localhost:3105
+        run: |
+          mkdir -p tmp
+          pnpm --filter @cuewright/web exec next start -p 3105 > tmp/web.log 2>&1 &
+          WEB_PID=$!
+          trap 'kill "$WEB_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:3105/demo > /dev/null; then break; fi
+            sleep 1
+          done
+          pnpm --filter @cuewright/scripts test:browser
 
   workers:
     name: Worker tests

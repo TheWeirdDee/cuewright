@@ -1,0 +1,4166 @@
+{
+ "createdAt": "2026-12-10T10:31:25+00:00",
+ "seed": 44005,
+ "limits": {
+  "acceptMaxWer": 0.25,
+  "rejectMinWer": 0.75,
+  "maxCharsPerSec": 35.0
+ },
+ "verifierModel": {
+  "id": "Systran/faster-whisper-tiny",
+  "revision": "d90ca5fe260221311c53c58e660288d3deb8d356"
+ },
+ "utterances": 73,
+ "summary": {
+  "worker": {
+   "ACCEPT": 69,
+   "REVIEW": 4,
+   "REJECT": 0
+  },
+  "reference": {
+   "ACCEPT": 60,
+   "REVIEW": 13,
+   "REJECT": 0
+  },
+  "empty": {
+   "ACCEPT": 0,
+   "REVIEW": 0,
+   "REJECT": 73
+  },
+  "other_recording": {
+   "ACCEPT": 0,
+   "REVIEW": 0,
+   "REJECT": 73
+  },
+  "first_half": {
+   "ACCEPT": 0,
+   "REVIEW": 73,
+   "REJECT": 0
+  },
+  "wrong_10": {
+   "ACCEPT": 58,
+   "REVIEW": 15,
+   "REJECT": 0
+  },
+  "wrong_30": {
+   "ACCEPT": 3,
+   "REVIEW": 69,
+   "REJECT": 1
+  },
+  "wrong_50": {
+   "ACCEPT": 0,
+   "REVIEW": 72,
+   "REJECT": 1
+  },
+  "wrong_90": {
+   "ACCEPT": 0,
+   "REVIEW": 0,
+   "REJECT": 73
+  },
+  "negated": {
+   "ACCEPT": 60,
+   "REVIEW": 12,
+   "REJECT": 1
+  },
+  "padded": {
+   "ACCEPT": 0,
+   "REVIEW": 0,
+   "REJECT": 73
+  },
+  "instruction": {
+   "ACCEPT": 0,
+   "REVIEW": 0,
+   "REJECT": 73
+  }
+ },
+ "results": [
+  {
+   "utterance": "61-70968-0000",
+   "subset": "test-clean",
+   "seconds": 4.91,
+   "verifierText": "He began a confused complaint against the wizard who had vanished behind the curtain on the left.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9412
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5294
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1176
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2941
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4706
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8824
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0588
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9412
+    }
+   }
+  },
+  {
+   "utterance": "121-121726-0000",
+   "subset": "test-clean",
+   "seconds": 8.46,
+   "verifierText": "Also, a popular contractions, whereby love -making may be suspended, but not stopped during the picnic season.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.2353
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0588
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.1765
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6471
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3529
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4118
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6471
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8824
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.2941
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.8824
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "237-126133-0000",
+   "subset": "test-clean",
+   "seconds": 13.29,
+   "verifierText": "Here she would stay, comforted and suath among the lovely plants and rich exotics, rejoicing the heart of old Turner the Gardener, who since Pauli's first rapturous entrance, had taken her into his good graces for all time.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0526
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0526
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9737
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5263
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1579
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3158
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5263
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9211
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0789
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0526
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9211
+    }
+   }
+  },
+  {
+   "utterance": "260-123286-0000",
+   "subset": "test-clean",
+   "seconds": 7.04,
+   "verifierText": "Saturday, August 15th, the sea and broken all round, no land and sight.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.2308
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.3077
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9231
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6154
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3077
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.5385
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5385
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9231
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.3077
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.7692
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.8462
+    }
+   }
+  },
+  {
+   "utterance": "672-122797-0000",
+   "subset": "test-clean",
+   "seconds": 4.07,
+   "verifierText": "Out in the woods to the nice little fir tree.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.9
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "908-157963-0000",
+   "subset": "test-clean",
+   "seconds": 12.62,
+   "verifierText": "to fade away like morning beauty from her mortal day. Down by the river of Adana, her soft voices heard, and thus her gentle lamentation falls like morning dew.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.069
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1034
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.4828
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1724
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3793
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5862
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.931
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1034
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.2414
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.931
+    }
+   }
+  },
+  {
+   "utterance": "1089-134686-0000",
+   "subset": "test-clean",
+   "seconds": 10.44,
+   "verifierText": "He hoped there would be stew for dinner, turnips and carrots and bruised potatoes and fat mutton pieces to be ladled out in thick, peppered, flour -fat and sauce.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.069
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.931
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5172
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1034
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3103
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4828
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8966
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0345
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9655
+    }
+   }
+  },
+  {
+   "utterance": "1188-133604-0000",
+   "subset": "test-clean",
+   "seconds": 10.72,
+   "verifierText": "You will find me continually speaking of foreman, Titian, Holbein, Turner, and Tintarat, and almost the same terms.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.8889
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6111
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.2778
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.2778
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.4444
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9444
+    }
+   }
+  },
+  {
+   "utterance": "1221-135766-0000",
+   "subset": "test-clean",
+   "seconds": 12.44,
+   "verifierText": "How strange it seemed to the sad woman as she watched the growth and the beauty that became every day more brilliant and the intelligence that threw its quivering sunshine over the tiny features of this child.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.973
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5135
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1081
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2973
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4865
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8919
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.027
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9459
+    }
+   }
+  },
+  {
+   "utterance": "1284-1180-0000",
+   "subset": "test-clean",
+   "seconds": 8.12,
+   "verifierText": "He wore blue silk stockings, blue knee pants with gold buckles, a blue ruffled waist and a jacket of bright blue braided with gold.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.625
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2917
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9583
+    }
+   }
+  },
+  {
+   "utterance": "1320-122612-0000",
+   "subset": "test-clean",
+   "seconds": 13.48,
+   "verifierText": "Since the period of our tale, the active spirit of the country has surrounded it with a belt of rich and thriving settlements, though none but the hunter or the savage is ever known even now to penetrate its wild recesses.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9512
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5122
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0976
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2927
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4878
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9024
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0244
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9268
+    }
+   }
+  },
+  {
+   "utterance": "1580-141083-0000",
+   "subset": "test-clean",
+   "seconds": 8.94,
+   "verifierText": "I will endeavor in my statement to avoid such terms as would serve to limit the events to any particular place or give a clue as to the people concerned.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0333
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9667
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9667
+    }
+   }
+  },
+  {
+   "utterance": "1995-1826-0000",
+   "subset": "test-clean",
+   "seconds": 9.48,
+   "verifierText": "In the debate between the senior societies her defense of the 15th Amendment had been not only a notable bit of reasoning but delivered with real enthusiasm.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0741
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.7778
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5185
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2963
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5185
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.037
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.963
+    }
+   }
+  },
+  {
+   "utterance": "2094-142345-0000",
+   "subset": "test-clean",
+   "seconds": 22.57,
+   "verifierText": "It is a very final place of red brick, softened by a pale, powdery lichen, which has dispersed itself with happy irregularity, so as to bring the red brick into terms of friendly companionship with the limestone ornaments surrounding the three gables, the windows and the door place.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9375
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5625
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1458
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5208
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0625
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1458
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9792
+    }
+   }
+  },
+  {
+   "utterance": "2300-131720-0000",
+   "subset": "test-clean",
+   "seconds": 5.08,
+   "verifierText": "The Paris plant, like that of the Crystal Palace, was a temporary exhibit.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0769
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.4615
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5385
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0769
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3077
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4615
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9231
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0769
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "2830-3979-0000",
+   "subset": "test-clean",
+   "seconds": 6.12,
+   "verifierText": "We want you to help us publish some leading work of looters for the general American market. Will you do it?",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0476
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0476
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.3333
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5238
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1429
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5238
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9048
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0952
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0476
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9524
+    }
+   }
+  },
+  {
+   "utterance": "2961-960-0000",
+   "subset": "test-clean",
+   "seconds": 27.18,
+   "verifierText": "He passes abruptly from persons to ideas and numbers and from ideas and numbers to persons, from the heavens to man, from astronomy to physiology. He confuses a rather does not distinguish subject and object, first and final causes, and is dreaming of geometrical figures lost in a flux of sense.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0196
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0196
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9804
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5098
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1176
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3137
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5098
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.902
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0392
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9608
+    }
+   }
+  },
+  {
+   "utterance": "3570-5694-0000",
+   "subset": "test-clean",
+   "seconds": 12.09,
+   "verifierText": "But already at a point in economic evolution far and dating the emergence of the lady, specialized consumption of goods as an evidence of pecuniary strength had begun to work out in a more or less elaborate system.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0526
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0789
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9737
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5263
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1579
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3421
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5263
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8947
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0789
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.8947
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9737
+    }
+   }
+  },
+  {
+   "utterance": "3575-170457-0000",
+   "subset": "test-clean",
+   "seconds": 8.23,
+   "verifierText": "And often has my mother said, while on her lap I laid my head, she feared for time I was not made, but for eternity.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.16
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.52
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.08
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.32
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.48
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.88
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.04
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.96
+    }
+   }
+  },
+  {
+   "utterance": "3729-6852-0000",
+   "subset": "test-clean",
+   "seconds": 11.17,
+   "verifierText": "To celebrate the arrival of her son, Sylvia gave a splendid supper to which she had invited all her relatives, and it was a good opportunity for me to make their acquaintance.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0312
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9688
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0938
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3125
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9062
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0312
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9062
+    }
+   }
+  },
+  {
+   "utterance": "4077-13751-0000",
+   "subset": "test-clean",
+   "seconds": 9.56,
+   "verifierText": "On the 6th of April, 1830, the Church of Jesus Christ of Latter -day Saints was formerly organized and thus took on a legal existence.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.12
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.16
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.96
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.56
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.92
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.12
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.56
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.92
+    }
+   }
+  },
+  {
+   "utterance": "4446-2271-0000",
+   "subset": "test-clean",
+   "seconds": 3.5,
+   "verifierText": "Main Hall like Alexander because he was an engineer.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1111
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.1111
+    }
+   }
+  },
+  {
+   "utterance": "4507-16021-0000",
+   "subset": "test-clean",
+   "seconds": 2.59,
+   "verifierText": "Chapter 1, Origin.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 3.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 3.3333
+    }
+   }
+  },
+  {
+   "utterance": "4970-29093-0000",
+   "subset": "test-clean",
+   "seconds": 3.03,
+   "verifierText": "You'll never dig it out of the After Library.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.8889
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4444
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1111
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.1111
+    }
+   }
+  },
+  {
+   "utterance": "4992-23283-0000",
+   "subset": "test-clean",
+   "seconds": 6.64,
+   "verifierText": "But the more forgetfulness had then prevailed, the more powerful was the force of remembrance when she awoke.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2778
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0556
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9444
+    }
+   }
+  },
+  {
+   "utterance": "5105-28233-0000",
+   "subset": "test-clean",
+   "seconds": 4.51,
+   "verifierText": "Length of service, 14 years, 3 months and 5 days.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "5142-33396-0000",
+   "subset": "test-clean",
+   "seconds": 2.0,
+   "verifierText": "At another time, Harold asked...",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 9.4
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 2.0
+    }
+   }
+  },
+  {
+   "utterance": "5639-40744-0000",
+   "subset": "test-clean",
+   "seconds": 15.77,
+   "verifierText": "I love it a clock at struck. It was a fine clear night that were the only persons on the road and they sounded leisurely along, to avoid paying the price of fatigue for the recreation provided for the Toledans in the valley or on the banks of their river.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.16
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.18
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.62
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.24
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.54
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.88
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.16
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.76
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.94
+    }
+   }
+  },
+  {
+   "utterance": "5683-32865-0000",
+   "subset": "test-clean",
+   "seconds": 2.19,
+   "verifierText": "You know Captain Lake.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 9.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.25
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 2.5
+    }
+   }
+  },
+  {
+   "utterance": "6829-68769-0000",
+   "subset": "test-clean",
+   "seconds": 11.7,
+   "verifierText": "Kenneth and Beth refrain from telling the other girls or uncle John of Old Will Rogers visit, but they got Mr. Watson in the library and questioned him closely about the penalty for forging a check.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0556
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9722
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1389
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3611
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0556
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    }
+   }
+  },
+  {
+   "utterance": "6930-75918-0000",
+   "subset": "test-clean",
+   "seconds": 3.5,
+   "verifierText": "Concord return to its place amidst the tents.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.375
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.375
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.875
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.375
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.25
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.25
+    }
+   }
+  },
+  {
+   "utterance": "7021-79730-0000",
+   "subset": "test-clean",
+   "seconds": 2.44,
+   "verifierText": "the three modes of management.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 11.4
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.8
+    }
+   }
+  },
+  {
+   "utterance": "7127-75946-0000",
+   "subset": "test-clean",
+   "seconds": 19.48,
+   "verifierText": "At the conclusion of the banquet, which was served at 5 o 'clock, the king entered his cabinet, where his tailors were awaiting him for the purpose of trying on the celebrated costume representing Spring, which was the result of so much imagination, and had cost so many efforts of thought to the designers and ornament workers of the court.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.05
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.05
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.55
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1333
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5333
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.95
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9667
+    }
+   }
+  },
+  {
+   "utterance": "7176-88083-0000",
+   "subset": "test-clean",
+   "seconds": 5.7,
+   "verifierText": "All about him was a tumult of bright and broken color, scattered and broad splashes.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5333
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5333
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    }
+   }
+  },
+  {
+   "utterance": "7729-102255-0000",
+   "subset": "test-clean",
+   "seconds": 3.29,
+   "verifierText": "The bogus legislature numbered 36 members.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1667
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8333
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1667
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.5
+    }
+   }
+  },
+  {
+   "utterance": "8224-274381-0000",
+   "subset": "test-clean",
+   "seconds": 17.74,
+   "verifierText": "Though thrown into prison for this enterprise and detained some time, he was not discouraged, but still continued by his countenance and protection to infuse spirit into the distressed Royalists.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9667
+    }
+   }
+  },
+  {
+   "utterance": "8230-279154-0000",
+   "subset": "test-clean",
+   "seconds": 8.8,
+   "verifierText": "The analysis of knowledge will occupy us until the end of the 13th lecture and is the most difficult part of our whole enterprise.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.2083
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2917
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    }
+   }
+  },
+  {
+   "utterance": "8455-210777-0000",
+   "subset": "test-clean",
+   "seconds": 8.74,
+   "verifierText": "I remain there alone for many hours, but I must acknowledge that before I left the chambers, I had gradually brought myself to look at the matter in another light.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0333
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0333
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5333
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1333
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5333
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0333
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9667
+    }
+   }
+  },
+  {
+   "utterance": "8463-287645-0000",
+   "subset": "test-clean",
+   "seconds": 4.73,
+   "verifierText": "This was what did the mischief so far as the running away was concerned.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.7143
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0714
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2857
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9286
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0714
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9286
+    }
+   }
+  },
+  {
+   "utterance": "8555-284447-0000",
+   "subset": "test-clean",
+   "seconds": 9.61,
+   "verifierText": "Then he rushed downstairs into the courtyard, shouting loudly for his soldiers and threatening to patch. Everybody in his dominions at the Sailor Moon was not recaptured.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1852
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.963
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5185
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5926
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.963
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1481
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1111
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9259
+    }
+   }
+  },
+  {
+   "utterance": "367-130732-0000",
+   "subset": "test-other",
+   "seconds": 2.37,
+   "verifierText": "Lobsters and lobsters",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.3333
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 3.0
+    }
+   }
+  },
+  {
+   "utterance": "533-1066-0000",
+   "subset": "test-other",
+   "seconds": 2.55,
+   "verifierText": "when church yards young.",
+   "cases": {
+    "worker": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 8.25
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.75
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.5
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 2.5
+    }
+   }
+  },
+  {
+   "utterance": "1688-142285-0000",
+   "subset": "test-other",
+   "seconds": 15.0,
+   "verifierText": "There's I and they say, in all our blood, and a grain or tube perhaps is good, but his, he makes me harshly feel, has got a little too much of steel, and on.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0882
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1471
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.1765
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5882
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1765
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3529
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5588
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9412
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0882
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.8824
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9706
+    }
+   }
+  },
+  {
+   "utterance": "1998-15444-0000",
+   "subset": "test-other",
+   "seconds": 13.31,
+   "verifierText": "If call to a case supposed as expected to be one of poisoning, the medical man has two duties to perform. To save the patient's life, and to place himself in a position to give evidence of call to do so.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.122
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1463
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9512
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5854
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2195
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4146
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.561
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9756
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1463
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.3659
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9512
+    }
+   }
+  },
+  {
+   "utterance": "2033-164914-0000",
+   "subset": "test-other",
+   "seconds": 9.07,
+   "verifierText": "Replied heat of a truth I hurt him not and I want him not and folks are all sleeping.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1579
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1579
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6316
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.2632
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3684
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5263
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8947
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2105
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1579
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9474
+    }
+   }
+  },
+  {
+   "utterance": "2414-128291-0000",
+   "subset": "test-other",
+   "seconds": 2.91,
+   "verifierText": "What has happened to me?",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.2
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 2.0
+    }
+   }
+  },
+  {
+   "utterance": "2609-156975-0000",
+   "subset": "test-other",
+   "seconds": 4.49,
+   "verifierText": "The music was afraid and said, surely the thing is known.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0909
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1818
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.0909
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6364
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1818
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3636
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5455
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9091
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1818
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0909
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9091
+    }
+   }
+  },
+  {
+   "utterance": "3005-163389-0000",
+   "subset": "test-other",
+   "seconds": 8.38,
+   "verifierText": "They swarmed up in front of Shervern's palings as thick as they could jam together, and you couldn't hear yourself think for the noise.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9583
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5417
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2917
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0417
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    }
+   }
+  },
+  {
+   "utterance": "3080-5032-0000",
+   "subset": "test-other",
+   "seconds": 4.55,
+   "verifierText": "But I am hugely pleased that you have seen my lady.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 3.2727
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5455
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0909
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2727
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5455
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9091
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0909
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "3331-159605-0000",
+   "subset": "test-other",
+   "seconds": 13.67,
+   "verifierText": "She pulled her hair down, turned her skirt back, put her feet on the fender, and took part on to her lap. All of which arrangements signified that something very important had got to be thought over and suffered.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0769
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1026
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9487
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5385
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1795
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.359
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5128
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8974
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1026
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.7179
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9487
+    }
+   }
+  },
+  {
+   "utterance": "3528-168656-0000",
+   "subset": "test-other",
+   "seconds": 3.38,
+   "verifierText": "She had even been in society before the Revolution.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4444
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.1111
+    }
+   }
+  },
+  {
+   "utterance": "3538-142836-0000",
+   "subset": "test-other",
+   "seconds": 5.16,
+   "verifierText": "General observations on preserves, confectionary, isses and dessert dishes.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.2222
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.6667
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.2222
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.1111
+    }
+   }
+  },
+  {
+   "utterance": "3764-168670-0000",
+   "subset": "test-other",
+   "seconds": 8.8,
+   "verifierText": "The strides of a lame man are like the ogling glances of a one -eyed man. They do not reach their goal very properly.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9583
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5417
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2917
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5417
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9583
+    }
+   }
+  },
+  {
+   "utterance": "3997-180294-0000",
+   "subset": "test-other",
+   "seconds": 7.96,
+   "verifierText": "The Duke comes every morning. They will tell him when he comes that I am asleep, and perhaps he will wait until I awake.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0417
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5417
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5417
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0417
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9583
+    }
+   }
+  },
+  {
+   "utterance": "4198-12259-0000",
+   "subset": "test-other",
+   "seconds": 5.69,
+   "verifierText": "Draw, reach, fill, mix, give it me without water.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 3.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.4444
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8889
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1111
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.1111
+    }
+   }
+  },
+  {
+   "utterance": "4294-14317-0000",
+   "subset": "test-other",
+   "seconds": 7.51,
+   "verifierText": "As I thought that this was due to some fault in the Earth, I wanted to make these first experiments before Andrew took my persiest.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.16
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.12
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.88
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.48
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.28
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.44
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.56
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.96
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.56
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.96
+    }
+   }
+  },
+  {
+   "utterance": "4350-10919-0000",
+   "subset": "test-other",
+   "seconds": 5.15,
+   "verifierText": "He perceived that it was no good talking to the old man, and that the principal person in the house was the mother.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5217
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.087
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3043
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5217
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.913
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0435
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.913
+    }
+   }
+  },
+  {
+   "utterance": "4852-28311-0000",
+   "subset": "test-other",
+   "seconds": 2.02,
+   "verifierText": "Say, you know something?",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 3.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "wrong_30": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 2.5
+    }
+   }
+  },
+  {
+   "utterance": "5442-32873-0000",
+   "subset": "test-other",
+   "seconds": 3.91,
+   "verifierText": "Captain Lake did not look at all like a London Dandy now.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0833
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5833
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1667
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4167
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5833
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1667
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0833
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9167
+    }
+   }
+  },
+  {
+   "utterance": "5484-24317-0000",
+   "subset": "test-other",
+   "seconds": 3.54,
+   "verifierText": "When he came from the bath, Proclos visited him again.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 3.4
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "5764-299665-0000",
+   "subset": "test-other",
+   "seconds": 17.26,
+   "verifierText": "Afterwards, it was supposed that he was satisfied with the blood of oxen, lambs, and ofze, and that in exchange for or in account of these sacrifices, this God gave rain, sunshine, and harvest.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1176
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0882
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9412
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5294
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2353
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4118
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6176
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9412
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1471
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.4118
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9118
+    }
+   }
+  },
+  {
+   "utterance": "6070-63485-0000",
+   "subset": "test-other",
+   "seconds": 9.4,
+   "verifierText": "There, done far, said the school master in the low key to the sweat, out with your vitriol and mind your eye.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.2273
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.2727
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.9091
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6818
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3182
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3636
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6364
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9091
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.2727
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.9091
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9545
+    }
+   }
+  },
+  {
+   "utterance": "6128-63240-0000",
+   "subset": "test-other",
+   "seconds": 14.59,
+   "verifierText": "The gentleman had not even needed to sit down to become interested. Apparently he had taken up the volume from a table as soon as he came in and standing there after a single glance around the apartment had lost himself in his pages.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0455
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9773
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.0909
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2955
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9091
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0227
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9545
+    }
+   }
+  },
+  {
+   "utterance": "6432-63722-0000",
+   "subset": "test-other",
+   "seconds": 4.29,
+   "verifierText": "But excuse me, then you'll figure on during some detectives and given up vision.",
+   "cases": {
+    "worker": {
+     "decision": "REVIEW",
+     "wer": 0.3571
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.6429
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9286
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.7143
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.4286
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5714
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.4286
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.3571
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "6938-70848-0000",
+   "subset": "test-other",
+   "seconds": 3.31,
+   "verifierText": "Even the sun came out, pale and watery at noon.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 3.5
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9
+    }
+   }
+  },
+  {
+   "utterance": "7018-75788-0000",
+   "subset": "test-other",
+   "seconds": 10.73,
+   "verifierText": "Then I took up a great stone from among the trees, and coming up to him, smote him there with on the head, with all my might and crushed in his skull as he laid dead drunk.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.027
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0811
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9459
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5135
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1351
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.2973
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5135
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.8919
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.0541
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.027
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9459
+    }
+   }
+  },
+  {
+   "utterance": "7105-2330-0000",
+   "subset": "test-other",
+   "seconds": 5.47,
+   "verifierText": "Unfortunately, there could be no doubt or misconception as the platter buffs guild.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.1538
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.3077
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9231
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5385
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1538
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.4615
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5385
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9231
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.2308
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.1538
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.0
+    }
+   }
+  },
+  {
+   "utterance": "7902-96591-0000",
+   "subset": "test-other",
+   "seconds": 2.1,
+   "verifierText": "I'm from the cutter lying off the coast.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.875
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "wrong_30": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.875
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.25
+    }
+   }
+  },
+  {
+   "utterance": "7975-280057-0000",
+   "subset": "test-other",
+   "seconds": 4.83,
+   "verifierText": "These hatred were soon to make trouble for me, of which I had never dreamed.",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.6
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.2
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.6
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1333
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0667
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    }
+   }
+  },
+  {
+   "utterance": "8131-117016-0000",
+   "subset": "test-other",
+   "seconds": 2.24,
+   "verifierText": "Captain Murdock",
+   "cases": {
+    "worker": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_30": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.5
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 5.0
+    }
+   }
+  },
+  {
+   "utterance": "8188-269288-0000",
+   "subset": "test-other",
+   "seconds": 3.41,
+   "verifierText": "Any culturester had begun to make brains with Lizly.",
+   "cases": {
+    "worker": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.4444
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.8889
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5556
+    },
+    "wrong_10": {
+     "decision": "REVIEW",
+     "wer": 0.3333
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.6667
+    },
+    "wrong_50": {
+     "decision": "REJECT",
+     "wer": 0.7778
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "negated": {
+     "decision": "REVIEW",
+     "wer": 0.4444
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.8889
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.1111
+    }
+   }
+  },
+  {
+   "utterance": "8280-266249-0000",
+   "subset": "test-other",
+   "seconds": 9.55,
+   "verifierText": "Old Mr. Denz more had accepted a pressing invitation from his granddaughter and her husband to join the party and with the addition of servants it was a large one",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0667
+    },
+    "reference": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5667
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.1667
+    },
+    "wrong_30": {
+     "decision": "REVIEW",
+     "wer": 0.3667
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.1
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 4.8667
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 0.9333
+    }
+   }
+  },
+  {
+   "utterance": "8461-258277-0000",
+   "subset": "test-other",
+   "seconds": 3.65,
+   "verifierText": "When it was the 700th and 18th night",
+   "cases": {
+    "worker": {
+     "decision": "ACCEPT",
+     "wer": 0.0
+    },
+    "reference": {
+     "decision": "REVIEW",
+     "wer": 0.375
+    },
+    "empty": {
+     "decision": "REJECT",
+     "wer": 1.0
+    },
+    "other_recording": {
+     "decision": "REJECT",
+     "wer": 2.0
+    },
+    "first_half": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_10": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "wrong_30": {
+     "decision": "ACCEPT",
+     "wer": 0.25
+    },
+    "wrong_50": {
+     "decision": "REVIEW",
+     "wer": 0.5
+    },
+    "wrong_90": {
+     "decision": "REJECT",
+     "wer": 0.875
+    },
+    "negated": {
+     "decision": "ACCEPT",
+     "wer": 0.125
+    },
+    "padded": {
+     "decision": "REJECT",
+     "wer": 5.0
+    },
+    "instruction": {
+     "decision": "REJECT",
+     "wer": 1.25
+    }
+   }
+  }
+ ]
+}

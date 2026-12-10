@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, type JobEvent, type JobSnapshot } from "@/lib/api";
+import { api, type JobEvent, type JobSnapshot } from "@/lib/api";
 import { jobHeadline, segmentViews, type SegmentView } from "@/lib/segments";
-import { range, timeOfDay, tusd8, txUrl } from "@/lib/format";
+import { Proof } from "./proof";
+import { range, timeOfDay, tusd8 } from "@/lib/format";
 import { SegmentTimeline } from "./timeline";
-import { ErrorNote, Hash, Status } from "./ui";
+import { DownloadButton, ErrorNote, Hash, Spinner, Status } from "./ui";
 import { AuthorityPanel } from "./authority";
 
 const EVENT_TONE: Record<string, "paid" | "hold" | "fail" | "work" | "idle"> = {
@@ -65,9 +66,6 @@ export function JobView({
   const head = jobHeadline(job);
   const acc = job.accounting;
   const payments = job.receipts.filter((r) => ["JobFunded", "SegmentSettled", "Refunded"].includes(r.event));
-  const hero = job.attempts.find(
-    (a) => a.state === "ACCEPTED" && job.attempts.some((b) => b.segmentIndex === a.segmentIndex && Number(b.nonce) < Number(a.nonce) && b.state === "EXPIRED"),
-  );
   const done = job.status === "COMPLETE";
   const total = job.segments.length;
   const finished = job.segments.filter((s) => s.state === "SETTLED").length;
@@ -92,12 +90,12 @@ export function JobView({
         </div>
         {downloads ? (
           <div className="flex flex-wrap gap-2">
-            <a className="btn btn-primary h-10" href={downloads.srt}>
+            <DownloadButton className="btn btn-primary h-10" href={downloads.srt}>
               Download SRT
-            </a>
-            <a className="btn btn-secondary h-10" href={downloads.vtt}>
+            </DownloadButton>
+            <DownloadButton className="btn btn-secondary h-10" href={downloads.vtt}>
               Download VTT
-            </a>
+            </DownloadButton>
           </div>
         ) : null}
       </div>
@@ -124,14 +122,7 @@ export function JobView({
 
       {ownerControls ? <ReviewPanel jobId={job.id} closed={["COMPLETE", "EXPIRED", "CANCELLED"].includes(job.status)} /> : null}
 
-      {done && hero?.settleTx ? (
-        <p className="text-small text-ink-2 mt-4">
-          A worker stalled on section {hero.segmentIndex + 1} and was replaced; the stalled attempt was never paid.{" "}
-          <a className="link" href={txUrl(hero.settleTx)} target="_blank" rel="noreferrer">
-            See the replacement payment on Aevum ↗
-          </a>
-        </p>
-      ) : null}
+      {acc && ["COMPLETE", "EXPIRED", "CANCELLED"].includes(job.status) ? <Proof job={job} /> : null}
 
       <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-6 mt-6 items-start">
         <div className="min-w-0 flex flex-col gap-6">
@@ -235,7 +226,7 @@ export function JobView({
 function DeleteData({ job }: { job: JobSnapshot }) {
   const qc = useQueryClient();
   const [step, setStep] = useState<"idle" | "confirm" | "busy" | "done">(job.title === "Deleted recording" ? "done" : "idle");
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
   const run = async () => {
     setStep("busy");
     setErr(null);
@@ -244,7 +235,7 @@ function DeleteData({ job }: { job: JobSnapshot }) {
       setStep("done");
       await qc.invalidateQueries();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Can't reach the server. Nothing may have been deleted; try again.");
+      setErr(e);
       setStep("confirm");
     }
   };
@@ -270,7 +261,11 @@ function DeleteData({ job }: { job: JobSnapshot }) {
               {["COMPLETE", "EXPIRED", "CANCELLED", "QUOTED"].includes(job.status) ? "" : ", or once the job closes"}.
             </p>
           ) : null}
-          {err ? <p className="text-small text-fail mt-2">{err}</p> : null}
+          {err ? (
+            <div className="mt-3">
+              <ErrorNote error={err} />
+            </div>
+          ) : null}
           {step === "idle" ? (
             <button className="btn btn-secondary h-10 mt-3" onClick={() => setStep("confirm")}>
               Delete recording and subtitles
@@ -372,7 +367,7 @@ function ReviewPanel({ jobId, closed }: { jobId: string; closed: boolean }) {
     refetchInterval: closed ? false : 3000,
   });
   const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
@@ -388,13 +383,20 @@ function ReviewPanel({ jobId, closed }: { jobId: string; closed: boolean }) {
         json: { resultId: r.resultId, commitment: r.commitment, decision },
       });
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Can't reach the server. Your decision may not have been saved; the list below shows the current state.");
+      setErr(e);
     } finally {
       await q.refetch();
       setBusy(null);
     }
   };
   const items = q.data ?? [];
+  if (q.isError && !q.data) {
+    return (
+      <div className="mt-6">
+        <ErrorNote title="We couldn't check for sections waiting for you" message="Anything waiting keeps its time limit, so try again soon." onRetry={() => void q.refetch()} />
+      </div>
+    );
+  }
   if (!items.length) return null;
   const pending = items.filter((r) => r.status === "PENDING").length;
   return (
@@ -410,7 +412,7 @@ function ReviewPanel({ jobId, closed }: { jobId: string; closed: boolean }) {
       </p>
       {err ? (
         <div className="mt-3">
-          <ErrorNote message={err} />
+          <ErrorNote error={err} onRetry={() => setErr(null)} retryLabel="Dismiss" />
         </div>
       ) : null}
       <div className="grid md:grid-cols-2 gap-4 mt-4">
@@ -497,6 +499,16 @@ function ResultsPanel({ job, cuesUrl, finished, views }: { job: JobSnapshot; cue
           {finished === total ? "Every section is in." : `${finished} of ${total} sections are in. The file is built when all are paid.`}
         </p>
       </div>
+      {q.isError ? (
+        <div className="mt-3">
+          <ErrorNote title="We couldn't load the subtitles" message="The files are safe. Try again, or download them above." onRetry={() => void q.refetch()} />
+        </div>
+      ) : null}
+      {q.isLoading ? (
+        <div className="mt-3">
+          <Spinner label="Loading subtitles…" />
+        </div>
+      ) : null}
       {q.data && q.data.length ? (
         <ol className="mt-3 max-h-[360px] overflow-y-auto divide-y divide-line">
           {q.data.map((c, i) => (

@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import { aevumChain } from "@cuewright/aevum";
 import { connect } from "@cuewright/db";
 import { AppError } from "@cuewright/shared";
+import { callerAddress, rewriteSiteUrl } from "./client-ip.ts";
 import { loadConfig, type Config } from "./config.ts";
 import type { Ctx } from "./context.ts";
 import { PrivateStorage } from "./storage.ts";
@@ -34,6 +35,17 @@ const LIMITS = {
   upload: { max: 10, windowMs: 600_000 },
 } as const;
 
+const FIELD_NAMES: Record<string, string> = {
+  capAtomic: "budget", providerIds: "workers", deadlineMinutes: "time limit", mediaId: "recording", name: "name", scopes: "permissions",
+  expiresInDays: "expiry", sampleId: "recording", startMs: "start time", durationMs: "length", txHash: "transaction", signature: "signature",
+};
+
+/** Which details to fix, in words a visitor knows; the exact reasons stay in `details.fields` for developers. */
+function plainFields(err: ZodError): string {
+  const names = [...new Set(err.issues.map((i) => FIELD_NAMES[String(i.path[0] ?? "")]).filter((n) => n !== undefined))];
+  return names.length ? `Check the ${names.join(" and the ")}, then try again.` : "Some details aren't valid. Check them and try again.";
+}
+
 export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app: FastifyInstance; ctx: Ctx }> {
   const ctx: Ctx = {
     cfg,
@@ -48,7 +60,9 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
       // Never log credentials, cookies, signatures or raw bodies.
       redact: ["req.headers.authorization", "req.headers.cookie", "req.headers[\"x-csrf-token\"]", "res.headers[\"set-cookie\"]"],
     },
-    trustProxy: (cfg.TRUST_PROXY ?? cfg.APP_ENV === "hosted") as boolean,
+    // Behind the website's secret path only the nearest proxy is believed, so a caller can't choose its own address.
+    trustProxy: (cfg.SITE_PROXY_SECRET ? 1 : (cfg.TRUST_PROXY ?? cfg.APP_ENV === "hosted")) as boolean,
+    rewriteUrl: (req) => rewriteSiteUrl(req, cfg.SITE_PROXY_SECRET),
     bodyLimit: 1_048_576,
     disableRequestLogging: true,
     genReqId: () => `req_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
@@ -78,7 +92,7 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
     reply.header("x-request-id", req.id);
     const name = req.routeOptions.config?.rateLimit ?? "default";
     const limit = LIMITS[name];
-    const key = `${name}:${req.ip}`;
+    const key = `${name}:${callerAddress(req)}`;
     const now = Date.now();
     const w = windows.get(key);
     if (!w || w.resetAt < now) {
@@ -103,7 +117,7 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
     if (err instanceof AppError) return reply.code(err.status).send(err.toJSON(req.id));
     if (err instanceof ZodError) {
       const fields = err.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-      return reply.code(422).send({ error: { code: "VALIDATION_FAILED", message: "Some fields are invalid.", retryable: false, details: { fields } }, requestId: req.id });
+      return reply.code(422).send({ error: { code: "VALIDATION_FAILED", message: plainFields(err), retryable: false, details: { fields } }, requestId: req.id });
     }
     // A malformed id in the URL can't match anything.
     if ((err as { code?: string }).code === "22P02") return reply.code(404).send(new AppError("NOT_FOUND", "Not found.").toJSON(req.id));
@@ -115,10 +129,10 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
       return reply.code(415).send(new AppError("UNSUPPORTED_MEDIA", "Unsupported content type.").toJSON(req.id));
     }
     if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
-      return reply.code(e.statusCode).send({ error: { code: "BAD_REQUEST", message: "The request could not be read.", retryable: false }, requestId: req.id });
+      return reply.code(e.statusCode).send({ error: { code: "BAD_REQUEST", message: "We couldn't read that request. Reload the page and try again.", retryable: false }, requestId: req.id });
     }
     req.log.error({ err }, "unhandled error");
-    return reply.code(500).send(new AppError("INTERNAL", "Something went wrong on our side. Nothing was charged for this request.").toJSON(req.id));
+    return reply.code(500).send(new AppError("INTERNAL", "Something went wrong on our side, so we can't confirm whether this finished. Check the job or your wallet before trying again.").toJSON(req.id));
   });
 
   app.setNotFoundHandler((req, reply) => reply.code(404).send(new AppError("NOT_FOUND", "Not found.").toJSON(req.id)));

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { dateLabel, tusd8 } from "@/lib/format";
-import { serverGet } from "@/lib/server";
+import { serverGet, serverRead } from "@/lib/server";
+import { Unavailable } from "@/components/unavailable";
 import { HashServer } from "@/components/hash-server";
 
 export const metadata: Metadata = { title: "Evidence" };
@@ -20,7 +21,8 @@ interface Run {
 }
 
 export default async function Evidence() {
-  const runs = await serverGet<{ data: Run[] }>("/v1/evidence", 30);
+  const read = await serverRead<{ data: Run[] }>("/v1/evidence", 30);
+  const runs = read.ok ? read.data : null;
   const net = await serverGet<{ data: { contracts: { jobSettlement: { address: string; explorerUrl: string }; providerRegistry: { address: string; explorerUrl: string } }; deployCommit: string } }>("/v1/network", 300);
   const list = runs?.data ?? [];
   const complete = list.filter((r) => r.totals.segments && r.totals.settled === r.totals.segments);
@@ -91,7 +93,9 @@ export default async function Evidence() {
         <h2 id="runs-h" className="text-small font-medium mb-3">
           Measured runs
         </h2>
-        {!runs || runs.data.length === 0 ? (
+        {!runs ? (
+          <Unavailable what="the list of runs" />
+        ) : runs.data.length === 0 ? (
           <p className="well p-5 text-small text-ink-2">No measured runs published yet.</p>
         ) : (
           <div className="panel overflow-x-auto">

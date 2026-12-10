@@ -129,10 +129,15 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
     case "release": {
       const [cj, idx, nonce] = [parts[1]!, Number(parts[2]), parts[3]!];
       const c = await segCtx(o, cj, idx, nonce);
-      if (!c || !ok) return;
-      await o.sql`update assignments set state = 'RELEASED', updated_at = now() where id = ${c.assignment_id}`;
+      if (!c) return;
+      if (!ok) {
+        // Aevum refused the hand-back (too late, or already expired): wait for the deadline like any other rejected attempt.
+        await o.sql`update assignments set state = 'REJECTED', failure_code = 'RELEASE_REVERTED', updated_at = now() where id = ${c.assignment_id} and state = 'RELEASE_PENDING'`;
+        return;
+      }
+      const upd = await o.sql`update assignments set state = 'RELEASED', updated_at = now() where id = ${c.assignment_id} and state <> 'RELEASED' returning id`;
       await o.sql`update segments set state = 'RETRY_WAIT', updated_at = now() where job_id = ${c.job_id} and idx = ${idx} and state <> 'SETTLED'`;
-      await emit(o, c.job_id, "assignment.released", `${c.provider_name} handed back ${rangeOf(c)}. Nothing was paid for it.`, { segmentIdx: idx, nonce, txHash: tx });
+      if (upd.length) await emit(o, c.job_id, "assignment.released", `${c.provider_name} handed back ${rangeOf(c)}. Nothing was paid for it.`, { segmentIdx: idx, nonce, txHash: tx });
       return;
     }
     case "close":

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeAbiParameters, encodeEventTopics, getAddress, keccak256, parseAbiItem, type Hex, type PublicClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { FastifyInstance } from "fastify";
-import { TUSD8_ADDRESS, textDigest } from "@cuewright/aevum";
+import { TUSD8_ADDRESS, appDomain, cuewrightTypes, resultCommitment, textDigest } from "@cuewright/aevum";
 import type { Sql } from "@cuewright/db";
 import { hex, seedAssignment, seedJob, seedResult, TEST_DATABASE_URL, testDb } from "@cuewright/db/testing";
 import { canonicalJson } from "@cuewright/shared";
@@ -23,10 +23,10 @@ import { exactRequirements } from "./x402/facilitator.ts";
 describe("acceptance policy", () => {
   it("hashes the same way the Python verifier does (workers/tests/test_verifier.py holds the same vector)", () => {
     const policy = policyFor("standard", 120);
-    expect(textDigest(canonicalJson(policy))).toBe("0x2809f7543ea74a00487167fa83cb70f5c8d22a981e70a6a4e792ea165b481178");
+    expect(textDigest(canonicalJson(policy))).toBe("0x4c8eb18d04caaa062183384a470de4060bf10107982e8257d3f6136051228769");
   });
   it("states the thresholds the verifier applies", () => {
-    expect(policyFor("standard", 120)).toMatchObject({ version: "cuewright.policy.v2", acceptMaxWer: 0.35, rejectMinWer: 0.75, maxCharsPerSec: 35 });
+    expect(policyFor("standard", 120)).toMatchObject({ version: "cuewright.policy.v2", acceptMaxWer: 0.25, rejectMinWer: 0.75, maxCharsPerSec: 35 });
   });
 });
 
@@ -53,6 +53,7 @@ describe.skipIf(!TEST_DATABASE_URL)("API", () => {
   const mined = new Map<string, { hash: Hex; logs: unknown[] }>();
   const spent = new Set<string>();
   let chainDown = false;
+  let cfgInput: () => Record<string, unknown>;
 
   beforeAll(async () => {
     ({ sql, drop } = await testDb());
@@ -73,18 +74,20 @@ describe.skipIf(!TEST_DATABASE_URL)("API", () => {
         if (chainDown) throw new Error("rpc down");
         return functionName === "balanceOf" ? 10n ** 9n : spent.has(String(args[1]).toLowerCase());
       },
+      getBalance: async () => 10n ** 18n,
       simulateContract: async () => ({}),
       getTransaction: async () => null,
     } as unknown as PublicClient;
-    const cfg = configSchema.parse({
+    cfgInput = () => ({
       APP_ENV: "test", APP_URL: "http://localhost:3000", ALLOWED_ORIGINS: "http://localhost:3000", DATABASE_URL: TEST_DATABASE_URL, STORAGE_DIR: dir, SAMPLES_DIR: dir,
       SESSION_SECRET: "s".repeat(32), API_KEY_PEPPER: "p".repeat(32), ENCRYPTION_KEY: "0".repeat(64), SETTLEMENT_ADDRESS: hex(20), PROVIDER_REGISTRY_ADDRESS: hex(20),
       DEPLOY_BLOCK: "1", DEPLOY_COMMIT: "abcdef0", AGENT_ADDRESS: hex(20), VERIFIER_ADDRESS: hex(20), AEVUM_RPC_URL: "http://127.0.0.1:1",
       X402_ENABLED: "true", PREVIEW_PROVIDER_ADDRESS: payTo, X402_FACILITATOR_PRIVATE_KEY: generatePrivateKey(),
     });
+    const cfg = configSchema.parse(cfgInput());
     ({ app, ctx } = await buildApp(cfg, { sql, chain }));
     await app.ready();
-  });
+  }, 60_000);
   afterAll(async () => {
     await app?.close();
     await drop?.();
@@ -223,6 +226,121 @@ describe.skipIf(!TEST_DATABASE_URL)("API", () => {
       const late = await app.inject({ method: "POST", url: `/v1/verifier/results/${id}/decision`, headers: { authorization: `Bearer ${token}` }, payload: { decision: "REJECT", reason: "x", metrics: {}, structuralErrors: [] } });
       expect(late.statusCode).toBe(409);
     });
+  });
+
+  it("two deliveries racing for one attempt: one wins, and the file kept is the one committed to", async () => {
+    const worker = privateKeyToAccount(generatePrivateKey());
+    const j = await seedJob(sql);
+    const provider = j.providers[0]!.id;
+    const { token } = await issueApiKey(ctx, { providerId: provider }, "p", ["provider:quote", "provider:work"]);
+    const a = await seedAssignment(sql, { jobId: j.jobId, segmentId: j.segments[0]!, providerId: provider, state: "CLAIMED", deadlineInSec: 600 });
+    await sql`update assignments set result_signer_snapshot = ${worker.address.toLowerCase()} where id = ${a.assignmentId}`;
+    await sql`update segments set active_nonce = 1, state = 'PROCESSING' where id = ${j.segments[0]!}`;
+    const [row] = await sql<{ lease_id: string; quote_digest: string; chain_deadline: bigint; segment_id: string; clip_sha256: string }[]>`
+      select a.lease_id, a.quote_digest, a.chain_deadline, s.segment_id, s.clip_sha256 from assignments a join segments s on s.id = a.segment_id where a.id = ${a.assignmentId}`;
+    const deliver = async (text: string) => {
+      const words = [{ startMs: 0, endMs: 500, text, confidence: 0.9 }];
+      const bytes = Buffer.from(JSON.stringify({
+        schemaVersion: 1, jobId: j.chainJobId, segmentIndex: 0, segmentId: row!.segment_id, attemptNonce: "1", clipSha256: row!.clip_sha256, language: "en", words,
+        cues: [{ startMs: 0, endMs: 500, text }], model: { id: "base", revision: "r1", computeType: "int8" }, workerTimings: { inferenceMs: 1, audioMs: 1 },
+      }));
+      const resultSha256 = `0x${createHash("sha256").update(bytes).digest("hex")}` as Hex;
+      const resultSalt = hex(32) as Hex;
+      const commitment = resultCommitment(resultSalt, resultSha256, j.chainJobId as Hex, 0, 1n);
+      const signature = await worker.signTypedData({
+        domain: appDomain(44005, getAddress(ctx.cfg.SETTLEMENT_ADDRESS)), types: { ProviderResult: cuewrightTypes.ProviderResult }, primaryType: "ProviderResult",
+        message: { jobId: j.chainJobId as Hex, segmentIndex: 0, segmentId: row!.segment_id as Hex, attemptNonce: 1n, quoteDigest: row!.quote_digest as Hex, resultCommitment: commitment, resultValidUntil: BigInt(row!.chain_deadline) },
+      });
+      return app.inject({ method: "POST", url: `/v1/provider/assignments/${a.assignmentId}/result`, headers: { authorization: `Bearer ${token}` },
+        payload: { leaseId: row!.lease_id, attemptNonce: "1", resultBase64: bytes.toString("base64"), resultSha256, resultSalt, resultCommitment: commitment, resultValidUntil: row!.chain_deadline.toString(), signature } });
+    };
+    const codes = (await Promise.all(["one", "two", "three", "four"].map(deliver))).map((r) => r.statusCode).sort();
+    expect(codes[0]).toBe(200);
+    expect(codes.slice(1)).toEqual([409, 409, 409]);
+    const saved = await sql<{ object_key: string; result_sha256: string }[]>`select object_key, result_sha256 from results where assignment_id = ${a.assignmentId}`;
+    expect(saved).toHaveLength(1);
+    expect(`0x${createHash("sha256").update(await ctx.storage.get(saved[0]!.object_key)).digest("hex")}`).toBe(saved[0]!.result_sha256);
+    expect(await readdir(ctx.storage.path(`results/${a.assignmentId}`))).toHaveLength(1);
+  });
+
+  describe("demo", () => {
+    const start = (cookie = "", csrf = "", i = Math.floor(Math.random() * 250)) =>
+      app.inject({ method: "POST", url: "/v1/demo/sessions", payload: {}, remoteAddress: `10.8.${i}.${Math.floor(Math.random() * 250)}`, ...(cookie ? { headers: { cookie, "x-csrf-token": csrf } } : {}) });
+    it("parallel starts can't exceed the limit, and a retry resumes the same wallet", async () => {
+      await sql`update demo_sessions set status = 'CLOSED'`;
+      const all = await Promise.all(Array.from({ length: 8 }, (_, i) => start("", "", i)));
+      const ok = all.filter((r) => r.statusCode === 201);
+      expect(ok).toHaveLength(ctx.cfg.DEMO_MAX_CONCURRENT);
+      expect(all.filter((r) => r.statusCode === 429)).toHaveLength(8 - ctx.cfg.DEMO_MAX_CONCURRENT);
+      const again = await start(String(ok[0]!.headers["set-cookie"]).split(";")[0], ok[0]!.json().data.csrf);
+      expect(again.json().data).toMatchObject({ sessionId: ok[0]!.json().data.sessionId, resumed: true });
+    });
+    it("is never called ready while a service it needs is down, and says what is wrong", async () => {
+      await sql`delete from service_heartbeats`;
+      const d = (await app.inject({ method: "GET", url: "/v1/demo/status" })).json().data;
+      expect(d.ready).toBe(false);
+      expect(d.reason).toMatch(/\w/);
+      expect(d.checks.verifier.ok).toBe(false);
+      await sql`insert into service_heartbeats (name) values ('verifier') on conflict (name) do update set seen_at = now()`;
+      expect((await app.inject({ method: "GET", url: "/v1/demo/status" })).json().data.checks.verifier.ok).toBe(true);
+    });
+  });
+
+  describe("rate limits", () => {
+    const secret = "a".repeat(64);
+    /** How many of 25 calls to a 20-per-minute route got through. */
+    const passed = async (call: (i: number) => { url: string; headers: Record<string, string> }) => {
+      const limited = (await buildApp(configSchema.parse({ ...cfgInput(), SITE_PROXY_SECRET: secret }), { sql, chain: ctx.chain })).app;
+      let n = 0;
+      for (let i = 0; i < 25; i++) if ((await limited.inject({ method: "POST", remoteAddress: "10.9.9.9", payload: {}, ...call(i) })).statusCode !== 429) n++;
+      await limited.close();
+      return n;
+    };
+    const url = "/v1/auth/challenge";
+    it("a direct caller can't escape by inventing addresses", async () => {
+      expect(await passed((i) => ({ url, headers: { "x-forwarded-for": `1.2.3.${i}, 9.9.9.9`, "x-vercel-forwarded-for": `1.2.3.${i}` } }))).toBe(20);
+    });
+    it("a guessed secret is not believed", async () => {
+      const r = await app.inject({ method: "GET", url: `/_site/${"b".repeat(64)}/v1/health` });
+      expect(r.statusCode).toBe(404);
+    });
+    it("visitors of the website are counted one by one", async () => {
+      expect(await passed((i) => ({ url: `/_site/${secret}${url}`, headers: { "x-vercel-forwarded-for": `1.2.3.${i}` } }))).toBe(25);
+      expect(await passed(() => ({ url: `/_site/${secret}${url}`, headers: { "x-vercel-forwarded-for": "1.2.3.4" } }))).toBe(20);
+    });
+  });
+
+  it("a rejected section is handed back by its worker at once, and only once", async () => {
+    const worker = privateKeyToAccount(generatePrivateKey());
+    const j = await seedJob(sql);
+    const provider = j.providers[0]!.id;
+    const { token } = await issueApiKey(ctx, { providerId: provider }, "p", ["provider:quote", "provider:work"]);
+    const call = (url: string, payload: object) => app.inject({ method: "POST", url, headers: { authorization: `Bearer ${token}` }, payload });
+    const releasable = async () => (await call("/v1/provider/workers/w9/heartbeat", { modelDigest: "m", hardware: "h", softwareVersion: "1", capacity: 1 })).json().data.releasable;
+    const a = await seedAssignment(sql, { jobId: j.jobId, segmentId: j.segments[0]!, providerId: provider, state: "DELIVERED", deadlineInSec: 600 });
+    await sql`update assignments set result_signer_snapshot = ${worker.address.toLowerCase()} where id = ${a.assignmentId}`;
+    const release = async () => {
+      const [r] = await sql<{ quote_digest: string; chain_deadline: bigint }[]>`select quote_digest, chain_deadline from assignments where id = ${a.assignmentId}`;
+      const message = { jobId: j.chainJobId as Hex, segmentIndex: 0, attemptNonce: 1n, quoteDigest: r!.quote_digest as Hex, validUntil: BigInt(r!.chain_deadline) };
+      const signature = await worker.signTypedData({ domain: appDomain(44005, getAddress(ctx.cfg.SETTLEMENT_ADDRESS)), types: { Release: cuewrightTypes.Release }, primaryType: "Release", message });
+      return call(`/v1/provider/assignments/${a.assignmentId}/release`, { signature, validUntil: message.validUntil.toString() });
+    };
+    // A delivered result may still be paid, so it can't be handed back.
+    expect(await releasable()).toEqual([]);
+    expect((await release()).statusCode).toBe(409);
+    await sql`update assignments set state = 'REJECTED', failure_code = 'ACCEPTED_TOO_LATE' where id = ${a.assignmentId}`;
+    expect(await releasable()).toEqual([]);
+    await sql`update assignments set failure_code = 'OWNER_REJECTED' where id = ${a.assignmentId}`;
+    expect(await releasable()).toMatchObject([{ assignmentId: a.assignmentId, message: { jobId: j.chainJobId, segmentIndex: 0, attemptNonce: "1" } }]);
+    expect((await release()).statusCode).toBe(200);
+    expect(await releasable()).toEqual([]);
+    expect((await release()).statusCode).toBe(409);
+    expect(await sql`select 1 from outbox where semantic_key = ${`release:${a.assignmentId}`}`).toHaveLength(1);
+    const [row] = await sql`select state from assignments where id = ${a.assignmentId}`;
+    expect(row!.state).toBe("RELEASE_PENDING");
+    // Aevum refused the hand-back: the worker doesn't keep trying.
+    await sql`update assignments set state = 'REJECTED', failure_code = 'RELEASE_REVERTED' where id = ${a.assignmentId}`;
+    expect(await releasable()).toEqual([]);
   });
 
   it("workers only receive work for jobs that are still open", async () => {

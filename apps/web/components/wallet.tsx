@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useAccount, useConnect, useDisconnect, useSignMessage, useSwitchChain, type Connector } from "wagmi";
-import { api, ApiError, setCsrf } from "@/lib/api";
+import { api, setCsrf } from "@/lib/api";
+import { explain, PlainError } from "@/lib/errors";
 import { aevum } from "@/lib/wallet";
 import { ErrorNote, Spinner } from "./ui";
 
@@ -25,7 +26,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const { switchChainAsync } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const wallets = walletList(connectors);
 
   async function go(picked?: Connector) {
@@ -34,7 +35,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       let addr = address;
       let chain = chainId;
       if (!isConnected || (picked && picked.uid !== active?.uid)) {
-        if (!picked) throw new Error("No wallet selected");
+        if (!picked) throw new PlainError("Choose a wallet", "Pick one of the wallets listed above.");
         if (isConnected) await disconnectAsync();
         setBusy(`Waiting for ${picked.name}…`);
         // No chainId here: asking for Aevum during connect makes some wallets fail before the user sees anything.
@@ -47,27 +48,22 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         try {
           await switchChainAsync({ chainId: aevum.id });
         } catch (e) {
-          if (/reject|denied|cancel/i.test(String((e as Error)?.message))) throw e;
-          throw new Error("SWITCH");
+          if (explain(e).tone === "info") throw e;
+          throw new PlainError(
+            "Your wallet didn't switch to Aevum Testnet",
+            "Switch to it (chain 44005) in your wallet and try again. If it can't add networks, use MetaMask, Rabby or Coinbase Wallet.",
+          );
         }
       }
-      setBusy("Sign the message in your wallet. This does not move funds.");
+      setBusy("Preparing your sign-in…");
       const ch = await api<{ data: { message: string } }>("/v1/auth/challenge", { method: "POST", json: { address: addr, chainId: aevum.id } });
+      setBusy("Sign the message in your wallet. This does not move funds.");
       const signature = await signMessageAsync({ message: ch.data.message });
       const v = await api<{ data: { csrfToken: string } }>("/v1/auth/verify", { method: "POST", json: { message: ch.data.message, signature } });
       setCsrf(v.data.csrfToken);
       onSignedIn();
     } catch (e) {
-      const raw = String((e as Error)?.message);
-      const msg =
-        e instanceof ApiError
-          ? e.message
-          : raw === "SWITCH"
-            ? "This wallet would not switch to Aevum Testnet (chain 44005). Use a wallet that supports custom EVM networks, such as MetaMask, Rabby or Coinbase Wallet."
-            : /reject|denied|cancel/i.test(raw)
-              ? "Nothing was signed and nothing was spent."
-              : "Can't reach your wallet. Try again.";
-      setError(msg);
+      setError(e);
     } finally {
       setBusy(null);
     }
@@ -117,7 +113,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           </ul>
         </div>
       ) : (
-        <p className="text-small text-ink-2 mt-6">No browser wallet found. Install one that supports custom EVM networks, such as MetaMask or Rabby, or run the live demo.</p>
+        <div className="well p-4 mt-6 text-small">
+          <p className="font-medium">No wallet found in this browser</p>
+          <p className="text-ink-2 mt-1">
+            On a computer, install <a className="link" href="https://metamask.io/download" target="_blank" rel="noreferrer">MetaMask</a> and reload this page. On a
+            phone, open this page in your wallet app&apos;s own browser.
+          </p>
+        </div>
       )}
 
       <a className="link text-small inline-block mt-5" href="/demo">
@@ -126,7 +128,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       <div className="mt-3 min-h-[24px]" aria-live="polite">
         {busy ? <Spinner label={busy} /> : null}
       </div>
-      {error ? <ErrorNote message={error} /> : null}
+      {error ? <ErrorNote error={error} onRetry={isConnected ? () => void go() : undefined} /> : null}
     </div>
   );
 }

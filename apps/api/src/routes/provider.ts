@@ -44,6 +44,11 @@ interface AssignmentCtx {
   provider_name: string;
 }
 
+/** Rejected by the buyer or the verifier, still reserved on Aevum for a while, and not handed back yet. */
+const releasableIf = (ctx: Ctx) => ctx.sql`a.state = 'REJECTED' and a.failure_code in ('OWNER_REJECTED', 'VERIFIER_REJECTED')
+  and a.chain_deadline > extract(epoch from now()) + 20 and j.status in ('ACTIVE', 'REVIEW_REQUIRED', 'PAUSED')
+  and not exists (select 1 from outbox x where x.semantic_key = 'release:' || a.id::text)`;
+
 export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
   const settlement = () => getAddress(ctx.cfg.SETTLEMENT_ADDRESS);
 
@@ -110,7 +115,24 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
     const stall = await ctx.sql<{ assignment_id: string }[]>`
       select a.id as assignment_id from assignments a
       where a.worker_instance_id = ${inst!.id} and a.state = 'CLAIMED' and a.failure_code = 'DEMO_STALL_REQUESTED' limit 1`;
-    return { data: { workerInstanceId: inst!.id, interrupt: stall[0] ? { assignmentId: stall[0].assignment_id } : null } };
+    // Rejected attempts Aevum still holds budget for. The worker signs each one back so the section moves on now instead
+    // of at the deadline. Only a refused result qualifies, so an attempt that could still be paid is never listed.
+    const releasable = await ctx.sql<{ id: string; chain_job_id: string; idx: number; attempt_nonce: bigint; quote_digest: string; chain_deadline: bigint }[]>`
+      select a.id, j.chain_job_id, s.idx, a.attempt_nonce, a.quote_digest, a.chain_deadline
+      from assignments a join jobs j on j.id = a.job_id join segments s on s.id = a.segment_id
+      where a.provider_id = ${p.providerId} and ${releasableIf(ctx)} limit 5`;
+    return {
+      data: {
+        workerInstanceId: inst!.id,
+        interrupt: stall[0] ? { assignmentId: stall[0].assignment_id } : null,
+        releasable: releasable.map((r) => ({
+          assignmentId: r.id,
+          chainId: ctx.cfg.AEVUM_CHAIN_ID,
+          settlement: settlement(),
+          message: { jobId: r.chain_job_id, segmentIndex: r.idx, attemptNonce: r.attempt_nonce.toString(), quoteDigest: r.quote_digest, validUntil: r.chain_deadline.toString() },
+        })),
+      },
+    };
   });
 
   app.post("/v1/provider/workers/:workerId/claim", async (req, reply) => {
@@ -222,16 +244,22 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!sigOk) throw new AppError("VALIDATION_FAILED", "The result signature does not match the assignment's result signer.");
 
     const parsed = structural(bytes, a);
-    const objectKey = `results/${a.id}.json`;
-    await ctx.storage.put(objectKey, bytes);
-    await ctx.sql.begin(async (tx) => {
+    // Named by its content, so two deliveries racing for one attempt can never overwrite each other's file.
+    const objectKey = `results/${a.id}/${body.resultSha256.slice(2)}.json`;
+    const delivered = ctx.sql.begin(async (tx) => {
+      // Whoever moves the attempt out of CLAIMED delivers; everyone else gets a conflict.
+      const won = await tx`update assignments set state = ${parsed.errors.length ? "REJECTED" : "DELIVERED"}, failure_code = ${parsed.errors.length ? "STRUCTURAL" : null}, updated_at = now()
+        where id = ${a.id} and state = 'CLAIMED' and lease_id = ${body.leaseId} and chain_deadline > extract(epoch from now()) returning id`;
+      if (!won.length) throw new AppError("STATE_CONFLICT", "A result was already delivered for this attempt.");
+      // Only the winning delivery publishes a file. A storage failure rolls back
+      // the claim, leaving the worker free to retry the same signed result.
+      await ctx.storage.putOnce(objectKey, bytes);
       const [r] = await tx<{ id: string }[]>`insert into results (assignment_id, result_sha256, result_salt, result_commitment, signature, result_valid_until,
           object_key, model_id, model_revision, language, worker_timings, state)
         values (${a.id}, ${body.resultSha256}, ${body.resultSalt}, ${commitment}, ${body.signature}, ${validUntil.toString()}, ${objectKey},
           ${parsed.modelId}, ${parsed.modelRevision}, ${parsed.language}, ${tx.json(parsed.timings)}, ${parsed.errors.length ? "REJECTED" : "RECEIVED"})
         on conflict (assignment_id) do nothing returning id`;
       if (!r) throw new AppError("STATE_CONFLICT", "A result was already delivered for this attempt.");
-      await tx`update assignments set state = ${parsed.errors.length ? "REJECTED" : "DELIVERED"}, failure_code = ${parsed.errors.length ? "STRUCTURAL" : null}, updated_at = now() where id = ${a.id}`;
       await tx`update segments set state = ${parsed.errors.length ? "REJECTED" : "VALIDATING"}, updated_at = now() where job_id = ${a.job_id} and idx = ${a.idx}`;
       if (parsed.errors.length) {
         await tx`insert into validation_runs (result_id, policy_version, validator_id, structural_errors, decision, reason, ended_at)
@@ -245,6 +273,9 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
             ${`Checking cue timing, coverage and speech output for ${range}.`}, ${tx.json({ inferenceMs: parsed.timings.inferenceMs })})`;
       }
     });
+    // Do not unlink on a failed transaction: another delivery can still be committing
+    // the same content. Recording retention removes the assignment's whole directory.
+    await delivered;
     return { data: { accepted: parsed.errors.length === 0, errors: parsed.errors } };
   });
 
@@ -263,9 +294,14 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
       signature: body.signature as Hex,
     });
     if (!ok) throw new AppError("VALIDATION_FAILED", "Invalid release signature.");
-    await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('assignment.release', ${`release:${a.id}`}, ${ctx.sql.json({ assignmentId: a.id, signature: body.signature, validUntil: body.validUntil })})
-      on conflict (semantic_key) do nothing`;
-    await ctx.sql`update assignments set state = 'RELEASE_PENDING', updated_at = now() where id = ${a.id} and state in ('ACTIVE', 'CLAIMED')`;
+    await ctx.sql.begin(async (tx) => {
+      // Never an attempt whose result was delivered and may still be paid.
+      const won = await tx`update assignments a set state = 'RELEASE_PENDING', updated_at = now() from jobs j
+        where a.id = ${a.id} and j.id = a.job_id and (a.state in ('ACTIVE', 'CLAIMED') or (${releasableIf(ctx)})) returning a.id`;
+      if (!won.length) throw new AppError("STATE_CONFLICT", "This assignment can't be handed back now.");
+      await tx`insert into outbox (kind, semantic_key, payload) values ('assignment.release', ${`release:${a.id}`}, ${tx.json({ assignmentId: a.id, signature: body.signature, validUntil: body.validUntil })})
+        on conflict (semantic_key) do nothing`;
+    });
     return { data: { status: "RELEASE_PENDING" } };
   });
 

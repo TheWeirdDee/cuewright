@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { formatTusd8, parseTusd8, priceForDuration } from "@cuewright/shared/money";
-import { api, ApiError } from "@/lib/api";
-import { useMe } from "@/lib/session";
+import { api, uploadRecording } from "@/lib/api";
+import { PlainError } from "@/lib/errors";
 import { clock } from "@/lib/format";
-import { SignIn } from "@/components/wallet";
+import { RequireUser } from "@/components/require-user";
 import { ErrorNote, Spinner } from "@/components/ui";
 
 interface Sample {
@@ -39,15 +39,36 @@ interface Media {
   segments: { index: number; startMs: number; endMs: number }[];
 }
 
+const MAX_BYTES = 500 * 1024 * 1024;
+
+/** Problems we can spot before sending anything. */
+function fileProblem(f: File): PlainError | null {
+  if (f.size === 0) return new PlainError("That file is empty", "Choose a different recording.");
+  if (f.size > MAX_BYTES) return new PlainError("That file is too large", `It's ${Math.ceil(f.size / 1024 / 1024)} MB and the limit is 500 MB. Try a shorter recording or audio only.`);
+  if (f.type ? !/^(audio|video)\//.test(f.type) : !/\.(mp3|wav|m4a|aac|flac|ogg|opus|mp4|mov|mkv|webm)$/i.test(f.name)) {
+    return new PlainError("That isn't a recording", "Choose an audio or video file, such as MP3, WAV, M4A or MP4.");
+  }
+  return null;
+}
+
 const key = () => crypto.randomUUID().replace(/-/g, "");
 
 export default function NewJob() {
-  const me = useMe();
-  const qc = useQueryClient();
-  if (me.isLoading) return <Page><Spinner label="Loading…" /></Page>;
-  if (!me.data) return <Page><SignIn onSignedIn={() => void qc.invalidateQueries()} /></Page>;
-  if (me.data.isDemo) return <Page><p className="well p-5 text-small text-ink-2">Demo sessions run the sample job from the demo page. Connect a wallet to start your own.</p></Page>;
-  return <Page><Form /></Page>;
+  return (
+    <Page>
+      <RequireUser>
+        {(me) =>
+          me.isDemo ? (
+            <p className="well p-5 text-small text-ink-2">
+              You&apos;re using a demo test wallet, which only runs the sample job. To start your own, sign out from the menu, then sign in with your wallet.
+            </p>
+          ) : (
+            <Form />
+          )
+        }
+      </RequireUser>
+    </Page>
+  );
 }
 
 function Form() {
@@ -57,13 +78,17 @@ function Form() {
 
   const [mediaId, setMediaId] = useState<string | null>(null);
   const [rights, setRights] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const uploading = progress !== null;
+  const cancelUpload = useRef<AbortController | null>(null);
+  useEffect(() => () => cancelUpload.current?.abort(), []);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [budget, setBudget] = useState("");
   const [deadline, setDeadline] = useState(60);
   const [profile, setProfile] = useState<"standard" | "reviewed">("standard");
-  const [error, setError] = useState<ApiError | Error | null>(null);
+  const [error, setError] = useState<{ e: unknown; retry?: () => void } | null>(null);
   const [busy, setBusy] = useState(false);
+  const draftRequest = useRef<{ body: string; key: string } | null>(null);
 
   const media = useQuery({
     queryKey: ["media", mediaId],
@@ -110,27 +135,27 @@ function Form() {
       setBudget("");
       setMediaId(r.data.mediaId);
     } catch (e) {
-      setError(e as Error);
+      setError({ e, retry: () => void useSample(id) });
     } finally {
       setBusy(false);
     }
   }
 
   async function upload(file: File) {
+    const bad = fileProblem(file);
+    if (bad) return setError({ e: bad });
     setError(null);
-    setUploading(true);
+    setProgress(0);
+    const ctl = new AbortController();
+    cancelUpload.current = ctl;
     try {
-      const r = await api<{ data: { mediaId: string } }>("/v1/uploads", {
-        method: "POST",
-        body: file,
-        headers: { "content-type": file.type || "application/octet-stream", "x-file-name": file.name.replace(/[\\/]/g, "_"), "x-rights-ack": "true" },
-      });
+      const id = await uploadRecording(file, setProgress, ctl.signal);
       setBudget("");
-      setMediaId(r.data.mediaId);
+      setMediaId(id);
     } catch (e) {
-      setError(e as Error);
+      if (!ctl.signal.aborted) setError({ e, retry: () => void upload(file) });
     } finally {
-      setUploading(false);
+      setProgress(null);
     }
   }
 
@@ -142,7 +167,7 @@ function Form() {
       setMediaId(null);
       setBudget("");
     } catch (e) {
-      setError(e as Error);
+      setError({ e, retry: () => void removeMedia() });
     }
   }
 
@@ -151,20 +176,38 @@ function Form() {
     setError(null);
     setBusy(true);
     try {
+      const body = { mediaId, capAtomic: capAtomic.toString(), providerIds: chosen, deadlineMinutes: deadline, profile, language: "en" };
+      const serialized = JSON.stringify(body);
+      if (draftRequest.current?.body !== serialized) draftRequest.current = { body: serialized, key: key() };
       const r = await api<{ data: { jobId: string } }>("/v1/jobs", {
         method: "POST",
-        idempotencyKey: key(),
-        json: { mediaId, capAtomic: capAtomic.toString(), providerIds: chosen, deadlineMinutes: deadline, profile, language: "en" },
+        idempotencyKey: draftRequest.current.key,
+        json: body,
       });
       router.push(`/app/jobs/${r.data.jobId}/approve`);
     } catch (e) {
-      setError(e as Error);
+      setError({ e, retry: () => void create() });
       setBusy(false);
     }
   }
 
   const ready = media.data?.status === "READY";
   const step = !ready ? 1 : 2;
+  // The button never goes grey without saying why.
+  const blocker = !ready
+    ? "Choose a recording to continue."
+    : available.length === 0
+      ? "No workers are available right now."
+      : chosen.length === 0
+        ? "Choose at least one worker."
+        : !budget.trim()
+          ? "Enter the most you can spend."
+          : capAtomic === null || capAtomic === 0n
+            ? "Enter the budget as a number, such as 0.12."
+            : tooLow
+              ? "Raise the budget to continue."
+              : null;
+  const offline = ready && chosen.length > 0 && available.filter((p) => chosen.includes(p.id)).every((p) => !p.online);
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -186,6 +229,8 @@ function Form() {
         <div className="grid grid-cols-1 gap-6 min-w-0">
           <section className="panel p-5 grid grid-cols-1 gap-4">
             <h2 className="text-[18px] font-medium">1. Choose audio</h2>
+            {samples.isLoading ? <Spinner label="Loading the sample recordings…" /> : null}
+            {samples.isError ? <ErrorNote title="We couldn't load the sample recordings" message="You can still upload your own, or try again." onRetry={() => void samples.refetch()} /> : null}
             {samples.data?.length ? (
               <div className="grid gap-2">
                 <p className="text-small text-ink-2">Try a licensed sample recording:</p>
@@ -211,13 +256,26 @@ function Form() {
                 disabled={!rights || uploading}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
+                  e.target.value = ""; // so picking the same file again after a problem works
                   if (f) void upload(f);
                 }}
                 className="text-small w-full min-w-0"
               />
-              {uploading ? <Spinner label="Uploading…" /> : null}
+              {!rights ? <p className="text-[13px] text-ink-3">Tick the box above to choose a file. Up to 500 MB.</p> : null}
+              {progress !== null ? (
+                <div className="grid gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <Spinner label={progress < 1 ? `Uploading, ${Math.floor(progress * 100)}% done` : "Upload finished. Saving…"} />
+                    <button type="button" className="link text-small" onClick={() => cancelUpload.current?.abort()}>
+                      Cancel
+                    </button>
+                  </div>
+                  <progress className="w-full h-1.5 accent-copper" max={1} value={progress} aria-label="Upload progress" />
+                </div>
+              ) : null}
             </div>
-            {media.data ? <MediaState m={media.data} onDelete={removeMedia} /> : null}
+            {media.isError ? <ErrorNote error={media.error} title="We couldn't check on your recording" onRetry={() => void media.refetch()} /> : null}
+            {media.data ? <MediaState m={media.data} onDelete={removeMedia} /> : mediaId && media.isLoading ? <Spinner label="Checking the recording…" /> : null}
           </section>
 
           <section className={`panel p-5 grid grid-cols-1 gap-4 ${ready ? "" : "opacity-50 pointer-events-none"}`} aria-disabled={!ready}>
@@ -227,6 +285,11 @@ function Form() {
               <>
                 <div className="grid gap-2">
                   <p className="text-small text-ink-2">Workers who may transcribe it. Each section goes to one of them; a stalled one is replaced.</p>
+                  {providers.isLoading ? <Spinner label="Loading the workers…" /> : null}
+                  {providers.isError ? <ErrorNote title="We couldn't load the workers" message="Without them we can't price the job. Try again." onRetry={() => void providers.refetch()} /> : null}
+                  {providers.data && available.length === 0 ? (
+                    <ErrorNote title="No workers are available" message="Every worker is paused right now. Your recording is saved; try again later." onRetry={() => void providers.refetch()} />
+                  ) : null}
                   {available.map((p) => (
                     <label key={p.id} className="flex items-center justify-between gap-3 well px-4 py-3">
                       <span className="flex items-center gap-2">
@@ -245,7 +308,14 @@ function Form() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <label className="grid gap-1 text-small">
                     Most you can spend (tUSD8)
-                    <input className="field mono" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
+                    <input
+                      className="field mono"
+                      inputMode="decimal"
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      aria-invalid={(!!budget && capAtomic === null) || tooLow}
+                      aria-describedby="budget-help"
+                    />
                   </label>
                   <label className="grid gap-1 text-small">
                     Finish within
@@ -257,25 +327,32 @@ function Form() {
                     </select>
                   </label>
                 </div>
-                {tooLow && estimate ? <p className="text-small text-fail">No provider can finish this within your budget. This plan needs at least {formatTusd8(estimate.low)}.</p> : null}
+                <p id="budget-help" aria-live="polite" className="text-small text-fail empty:hidden">
+                  {budget && capAtomic === null
+                    ? "Enter the budget as a number with up to six decimals, such as 0.12."
+                    : tooLow && estimate
+                      ? `That's too little for this recording. It needs at least ${formatTusd8(estimate.low)}.`
+                      : ""}
+                </p>
+                {offline ? <p className="text-small text-hold">The workers you chose are offline. You can continue; the job starts when one comes back, and unused budget returns at the deadline.</p> : null}
                 <fieldset className="grid sm:grid-cols-2 gap-2">
                   <legend className="text-small mb-2">Who accepts each section</legend>
                   <label className={`well px-4 py-3 text-small cursor-pointer ${profile === "standard" ? "!border-copper/60" : ""}`}>
                     <input type="radio" name="profile" className="mr-2" checked={profile === "standard"} onChange={() => setProfile("standard")} />
-                    <span className="font-medium">Automatic (recommended)</span>
-                    <span className="block text-ink-2 mt-1">A separate verifier model operated by Cuewright checks each section and pays the worker. Finishes on its own.</span>
+                    <span className="font-medium">Automatic</span>
+                    <span className="block text-ink-2 mt-1">A separate verifier model operated by Cuewright checks each section and pays the worker. It can miss small changes in meaning.</span>
                   </label>
                   <label className={`well px-4 py-3 text-small cursor-pointer ${profile === "reviewed" ? "!border-copper/60" : ""}`}>
                     <input type="radio" name="profile" className="mr-2" checked={profile === "reviewed"} onChange={() => setProfile("reviewed")} />
                     <span className="font-medium">I approve each section</span>
-                    <span className="block text-ink-2 mt-1">You read every section on the job page and approve it within 10 minutes. Sections you miss are redone.</span>
+                    <span className="block text-ink-2 mt-1">Choose this when exact wording matters. You read every section on the job page and approve it within 10 minutes. Sections you miss are redone.</span>
                   </label>
                 </fieldset>
               </>
             ) : null}
           </section>
 
-          {error ? <ErrorNote message={error.message} requestId={error instanceof ApiError ? error.requestId : undefined} /> : null}
+          {error ? <ErrorNote error={error.e} onRetry={error.retry} /> : null}
         </div>
 
         <aside className="panel p-5 lg:sticky lg:top-6 grid gap-4">
@@ -296,9 +373,12 @@ function Form() {
             The budget is locked in the settlement contract, not sent to Cuewright. Workers are paid per accepted section; whatever is left returns to your
             wallet when the job closes. You can cancel at any time.
           </p>
-          <button className="btn btn-primary w-full" disabled={!ready || busy || capAtomic === null || tooLow || chosen.length === 0} onClick={() => void create()}>
+          <button className="btn btn-primary w-full" disabled={busy || blocker !== null} aria-describedby="why-disabled" onClick={() => void create()}>
             {busy ? "Preparing…" : "Continue to approval"}
           </button>
+          <p id="why-disabled" aria-live="polite" className="text-[13px] text-ink-2 -mt-2 empty:hidden">
+            {busy ? "" : (blocker ?? "")}
+          </p>
         </aside>
       </div>
     </div>
@@ -306,7 +386,7 @@ function Form() {
 }
 
 function MediaState({ m, onDelete }: { m: Media; onDelete: () => Promise<void> }) {
-  if (m.status === "REJECTED") return <ErrorNote message={m.reject_reason ?? "We couldn't read this file."} />;
+  if (m.status === "REJECTED") return <ErrorNote title="We can't use this recording" message={`${m.reject_reason ?? "We couldn't read this file."} Choose a different file above.`} />;
   if (m.status !== "READY") return <Spinner label="Checking the recording…" />;
   return (
     <div className="grid gap-1 text-small">

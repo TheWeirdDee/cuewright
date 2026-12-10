@@ -56,7 +56,8 @@ export const policyFor = (profile: "standard" | "reviewed", assignmentTtlSec: nu
   version: "cuewright.policy.v2",
   profile,
   verifier: "independent faster-whisper tiny re-transcription",
-  acceptMaxWer: 0.35,
+  // Chosen from measured results: docs/quality/README.md, "How the verifier decides".
+  acceptMaxWer: 0.25,
   rejectMinWer: 0.75,
   maxCharsPerSec: 35,
   assignmentTtlSec,

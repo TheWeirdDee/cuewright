@@ -2,42 +2,158 @@
 
 export class ApiError extends Error {
   constructor(
+    /** HTTP status, or 0 when no answer arrived. */
     readonly status: number,
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    readonly retryAfterSec?: number,
   ) {
     super(message);
   }
 }
 
 const CSRF_KEY = "cw_csrf";
-export const setCsrf = (t: string) => sessionStorage.setItem(CSRF_KEY, t);
-const getCsrf = () => (typeof window === "undefined" ? null : sessionStorage.getItem(CSRF_KEY));
-
-export async function api<T>(path: string, init: RequestInit & { json?: unknown; idempotencyKey?: string } = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.json !== undefined) headers.set("content-type", "application/json");
-  if (init.method && init.method !== "GET") {
-    let csrf = getCsrf();
-    if (!csrf) {
-      const me = await fetch("/v1/me", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      csrf = me?.data?.csrfToken ?? null;
-      if (csrf) setCsrf(csrf);
-    }
-    if (csrf) headers.set("x-csrf-token", csrf);
-    if (init.idempotencyKey) headers.set("idempotency-key", init.idempotencyKey);
+// The browser may block storage; signing in must still work on this page.
+let csrfMemory: string | null = null;
+export const setCsrf = (t: string | null) => {
+  csrfMemory = t;
+  try {
+    if (t) sessionStorage.setItem(CSRF_KEY, t);
+    else sessionStorage.removeItem(CSRF_KEY);
+  } catch {
+    /* kept in memory */
   }
-  const res = await fetch(path, {
-    ...init,
-    headers,
-    credentials: "include",
-    body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
-  });
-  if (res.status === 204) return undefined as T;
+};
+const getCsrf = () => {
+  if (csrfMemory) return csrfMemory;
+  try {
+    return typeof window === "undefined" ? null : sessionStorage.getItem(CSRF_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/** Tells the connection banner whether the service can be reached. */
+const reportReachable = (ok: boolean) => {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("cw:reachable", { detail: ok }));
+};
+
+const unreachable = () =>
+  typeof navigator !== "undefined" && navigator.onLine === false
+    ? new ApiError(0, "OFFLINE", "You're offline.")
+    : new ApiError(0, "UNREACHABLE", "The service can't be reached.");
+
+export async function errorFrom(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? "HTTP_ERROR", body?.error?.message ?? "We couldn't load the latest state.", body?.requestId);
-  return body as T;
+  const retryAfter = Number(res.headers.get("retry-after"));
+  return new ApiError(
+    res.status,
+    body?.error?.code ?? "HTTP_ERROR",
+    body?.error?.message ?? "The service couldn't answer.",
+    body?.requestId,
+    retryAfter > 0 ? retryAfter : undefined,
+  );
+}
+
+/** fetch with a time limit. "No answer" becomes an ApiError; any HTTP answer, even an error, is returned. */
+export async function request(path: string, init: RequestInit = {}, timeoutMs = 20_000): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(path, { credentials: "include", ...init, signal: ctl.signal });
+    // A gateway error without our JSON means the service behind it is down.
+    reportReachable(res.status < 502 || res.status > 504 || (res.headers.get("content-type") ?? "").includes("json"));
+    return res;
+  } catch {
+    reportReachable(false);
+    throw ctl.signal.aborted ? new ApiError(0, "TIMEOUT", "The service didn't answer in time.") : unreachable();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function freshCsrf(): Promise<string | null> {
+  const res = await request("/v1/me", { cache: "no-store" });
+  const body = res.ok ? await res.json().catch(() => null) : null;
+  const csrf = (body?.data?.csrfToken as string | undefined) ?? null;
+  if (csrf) setCsrf(csrf);
+  return csrf;
+}
+
+type Init = RequestInit & { json?: unknown; idempotencyKey?: string; timeoutMs?: number };
+
+export async function api<T>(path: string, init: Init = {}): Promise<T> {
+  const { json, idempotencyKey, timeoutMs, ...rest } = init;
+  const changes = !!rest.method && rest.method !== "GET";
+  const send = (csrf: string | null) => {
+    const headers = new Headers(rest.headers);
+    if (json !== undefined) headers.set("content-type", "application/json");
+    if (changes && csrf) headers.set("x-csrf-token", csrf);
+    if (changes && idempotencyKey) headers.set("idempotency-key", idempotencyKey);
+    const body = json !== undefined ? JSON.stringify(json) : rest.body;
+    return request(path, { ...rest, headers, ...(body != null ? { body } : {}) }, timeoutMs ?? (changes ? 45_000 : 20_000));
+  };
+  let res = await send(changes ? (getCsrf() ?? (await freshCsrf())) : null);
+  if (!res.ok) {
+    let e = await errorFrom(res);
+    // Signed in again from another tab: this page's token is out of date. Fetch the current one and repeat once.
+    if (changes && res.status === 403 && /csrf/i.test(e.message)) {
+      const csrf = await freshCsrf();
+      if (csrf) {
+        res = await send(csrf);
+        if (!res.ok) e = await errorFrom(res);
+      }
+    }
+    if (!res.ok) throw e;
+  }
+  if (res.status === 204) return undefined as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(res.status, "INVALID_RESPONSE", "The service sent an answer we couldn't read. Check the current job status before trying again.");
+  }
+}
+
+/** Upload one recording, reporting progress from 0 to 1. Abort the signal to cancel. */
+export async function uploadRecording(file: File, onProgress: (done: number) => void, signal: AbortSignal): Promise<string> {
+  const csrf = getCsrf() ?? (await freshCsrf());
+  if (signal.aborted) throw new DOMException("Canceled", "AbortError");
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/v1/uploads");
+    x.timeout = 10 * 60_000;
+    x.ontimeout = () => reject(new ApiError(0, "TIMEOUT", "The upload took too long. Check your recordings before uploading again."));
+    x.setRequestHeader("content-type", /^(audio|video)\//.test(file.type) ? file.type : "application/octet-stream");
+    // Header values must be plain ASCII; the name is only a label.
+    x.setRequestHeader("x-file-name", file.name.replace(/[\\/]/g, "_").replace(/[^\x20-\x7e]/g, "_").slice(0, 200) || "recording");
+    x.setRequestHeader("x-rights-ack", "true");
+    if (csrf) x.setRequestHeader("x-csrf-token", csrf);
+    x.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    x.onerror = () => reject(unreachable());
+    x.onabort = () => reject(new DOMException("Canceled", "AbortError"));
+    x.onload = () => {
+      let body: { data?: { mediaId?: string }; error?: { code?: string; message?: string }; requestId?: string } | null = null;
+      try {
+        body = JSON.parse(x.responseText);
+      } catch {
+        /* handled below */
+      }
+      if (x.status < 300 && body?.data?.mediaId) return resolve(body.data.mediaId);
+      // A token left over from an earlier sign-in: forget it so the next try fetches the current one.
+      if (x.status === 403) setCsrf(null);
+      const retryAfter = Number(x.getResponseHeader("retry-after"));
+      const code = body?.error?.code ?? (x.status === 413 ? "PAYLOAD_TOO_LARGE" : "HTTP_ERROR");
+      const message = body?.error?.message ?? (x.status === 413 ? "This file is too large." : "The upload didn't finish.");
+      reject(new ApiError(x.status, code, message, body?.requestId, retryAfter > 0 ? retryAfter : undefined));
+    };
+    const abort = () => x.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    x.onloadend = () => signal.removeEventListener("abort", abort);
+    x.send(file);
+  });
 }
 
 // ---- shapes returned by the API (subset the UI reads) ----

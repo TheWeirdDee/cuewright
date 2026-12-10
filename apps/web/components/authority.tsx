@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useBalance, useSendTransaction, useSwitchChain } from "wagmi";
 import type { Hex } from "viem";
-import { api, ApiError, type JobSnapshot } from "@/lib/api";
+import { api, type JobSnapshot } from "@/lib/api";
 import { addressUrl, shortHash, tusd8, txUrl } from "@/lib/format";
 import { aevum } from "@/lib/wallet";
 import { ErrorNote, Spinner } from "./ui";
@@ -81,7 +81,7 @@ function Item({ k, children }: { k: string; children: React.ReactNode }) {
 function PauseControl({ job }: { job: JobSnapshot }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const paused = job.status === "PAUSED";
   async function toggle() {
     setBusy(true);
@@ -90,7 +90,7 @@ function PauseControl({ job }: { job: JobSnapshot }) {
       await api(`/v1/jobs/${job.id}/${paused ? "resume" : "pause"}`, { method: "POST", json: {} });
       await qc.invalidateQueries();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Can't reach the server. Your job is unchanged.");
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -105,7 +105,7 @@ function PauseControl({ job }: { job: JobSnapshot }) {
           {paused ? "No new work is assigned while paused. The deadline still applies." : "Stops new assignments. Free, no wallet needed; work in progress may still finish."}
         </span>
       </div>
-      {error ? <ErrorNote message={error} /> : null}
+      {error ? <ErrorNote error={error} onRetry={() => void toggle()} /> : null}
     </div>
   );
 }
@@ -118,7 +118,7 @@ function OwnerActions({ job, revoked }: { job: JobSnapshot; revoked: boolean }) 
   const [confirm, setConfirm] = useState<{ action: Action; to: Hex; data: Hex; explanation: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<{ action: Action; tx: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const isOwner = !!address && address.toLowerCase() === job.owner.toLowerCase();
   const noGas = gas.data !== undefined && gas.data.value === 0n;
 
@@ -128,7 +128,7 @@ function OwnerActions({ job, revoked }: { job: JobSnapshot; revoked: boolean }) 
       const r = await api<{ data: { to: Hex; data: Hex; explanation: string } }>(`/v1/jobs/${job.id}/owner-action-intent`, { method: "POST", json: { action } });
       setConfirm({ action, ...r.data });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Can't reach the server. Nothing was sent.");
+      setError(e);
     }
   }
 
@@ -142,21 +142,12 @@ function OwnerActions({ job, revoked }: { job: JobSnapshot; revoked: boolean }) 
       }
       setBusy("Confirm the transaction in your wallet.");
       const tx = await sendTransactionAsync({ to: confirm.to, data: confirm.data, chainId: aevum.id });
-      setBusy("Recording the transaction…");
-      await api(`/v1/jobs/${job.id}/owner-action`, { method: "POST", json: { txHash: tx } });
+      // It's on its way to Aevum now. Cuewright also finds it on chain by itself, so failing to note it here is harmless.
       setDone({ action: confirm.action, tx });
       setConfirm(null);
+      await api(`/v1/jobs/${job.id}/owner-action`, { method: "POST", json: { txHash: tx } }).catch(() => undefined);
     } catch (e) {
-      const msg = String((e as Error)?.message);
-      setError(
-        e instanceof ApiError
-          ? e.message
-          : /reject|denied|cancel/i.test(msg)
-            ? "Nothing was sent. Your job is unchanged."
-            : /insufficient funds/i.test(msg)
-              ? "Your wallet needs a little tQDAY on Aevum Testnet to pay gas for this transaction."
-              : "The transaction didn't go through. Your job is unchanged.",
-      );
+      setError(e);
     } finally {
       setBusy(null);
     }
@@ -206,11 +197,11 @@ function OwnerActions({ job, revoked }: { job: JobSnapshot; revoked: boolean }) 
           <span className="text-[12px] text-ink-3">You send these yourself; they need a little tQDAY for gas.</span>
         </div>
       )}
-      {noGas && !done ? <p className="text-[12px] text-hold mt-2">This wallet has no tQDAY for gas yet. Get some from the Aevum faucet first.</p> : null}
+      {noGas && !done ? <p className="text-small text-hold mt-2">This wallet has no tQDAY for gas yet. Get some from the <a className="link" href="https://faucet.qday.info/en" target="_blank" rel="noreferrer">Aevum faucet</a> first.</p> : null}
       <div className="mt-2 min-h-[20px]" aria-live="polite">
         {busy ? <Spinner label={busy} /> : null}
       </div>
-      {error ? <ErrorNote message={error} /> : null}
+      {error ? <ErrorNote error={error} /> : null}
     </div>
   );
 }

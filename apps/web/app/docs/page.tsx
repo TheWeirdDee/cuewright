@@ -130,7 +130,7 @@ tUSD8 token    0x456569838f1d43009A91ebA4263147Afd7233483  (6 decimals)`}
                 <>Check the expected cost, then set the most you can spend.</>,
                 <>
                   Choose who accepts each section. <strong>Automatic</strong>: Cuewright&apos;s verifier checks it. <strong>I approve each section</strong>: you
-                  get 10 minutes to decide on each one, and sections you miss are redone.
+                  get 10 minutes to decide on each one, and sections you miss or reject are redone.
                 </>,
                 <>Approve in your wallet. You sign twice: once for the job&apos;s limits, once for the budget. Cuewright pays the gas.</>,
               ]}
@@ -535,7 +535,7 @@ make judge-verify RUN_ID=run_2ad3c394aff0 CUEWRIGHT_URL=${SITE}`}
             <li>Your uploads are private and are deleted automatically after the date shown on the job. You can delete them sooner yourself.</li>
             <li>On-chain receipts are public and permanent. They never contain your audio or subtitles.</li>
             <li>This is a testnet. tUSD8 has no value, and the contracts have had no outside audit.</li>
-            <li>Cuewright runs both workers and the verifier today, so you trust it to judge quality. The contract enforces budgets and payments.</li>
+            <li>Cuewright runs both workers and the verifier today, so you trust it to judge quality. The check is whether two speech models agree: it catches bad work, not every wrong word. For anything important, choose “I approve each section”. The contract enforces budgets and payments.</li>
           </ul>
         ),
       },

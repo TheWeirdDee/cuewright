@@ -143,6 +143,22 @@ describe.skipIf(!TEST_DATABASE_URL)("orchestrator", () => {
     expect((await events(j.jobId)).filter((t) => t === "segment.settled")).toHaveLength(1);
   });
 
+  it("a handed-back section is free to be redone, and a refused hand-back waits for its deadline", async () => {
+    const j = await seedJob(sql);
+    const a = await seedAssignment(sql, { jobId: j.jobId, segmentId: j.segments[0]!, providerId: j.providers[0]!.id, state: "RELEASE_PENDING" });
+    const key = `release:${j.chainJobId}:0:1`;
+    const state = async () => (await sql<{ state: string }[]>`select state from assignments where id = ${a.assignmentId}`)[0]!.state;
+    await applyEffect(o, intent(key, "REVERTED"), null);
+    expect(await state()).toBe("REJECTED");
+    await sql`update assignments set state = 'RELEASE_PENDING' where id = ${a.assignmentId}`;
+    await sql`update segments set state = 'REJECTED' where id = ${j.segments[0]!}`;
+    await applyEffect(o, intent(key, "CONFIRMED"), null);
+    await applyEffect(o, intent(key, "CONFIRMED"), null);
+    expect(await state()).toBe("RELEASED");
+    expect((await sql<{ state: string }[]>`select state from segments where id = ${j.segments[0]!}`)[0]!.state).toBe("RETRY_WAIT");
+    expect((await events(j.jobId)).filter((t) => t === "assignment.released")).toHaveLength(1);
+  });
+
   it("a slow upload never holds up the main queue", async () => {
     await sql`insert into outbox (kind, semantic_key, payload, due_at) values ('media.process', 'm1', '{}', now() - interval '1 hour'), ('job.tick', 'j1', '{}', now())`;
     expect(await drainOutbox(o, 10)).toBe(1);

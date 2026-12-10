@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HeroFrame } from "@/components/hero-frame";
+import { LatestProof } from "./latest";
 import { DemoStart } from "./start";
 
 export const metadata: Metadata = { title: "Live demo" };
@@ -48,6 +49,7 @@ export default function DemoPage() {
           </ol>
         </div>
       </HeroFrame>
+      <LatestProof />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 **Pay-per-segment subtitles, bought by an agent inside limits the owner signs, settled on QDay Aevum Testnet.**
 
-An owner signs one mandate: a spending cap, a most-per-segment price, the workers the agent may hire, how many attempts a segment gets, and when the authority ends. Cuewright's agent splits the recording into segments, buys each segment from a registered worker at a signed quote, and pays only for results that a separate verifier model operated by Cuewright accepts. If a worker stalls, the agent reassigns the segment and the stalled worker is never paid for it. Whatever isn't spent comes back to the owner when the job closes. Every payment, refund and reassignment is an Aevum transaction anyone can check.
+An owner signs one mandate: a spending cap, a most-per-segment price, the workers the agent may hire, how many attempts a segment gets, and when the authority ends. Cuewright's agent splits the recording into segments, buys each segment from a registered worker at a signed quote, and pays only for results that a second speech model, run by Cuewright as an agreement check, accepts. If a worker stalls, the agent reassigns the segment and the stalled worker is never paid for it. Whatever isn't spent comes back to the owner when the job closes. Every payment, refund and reassignment is an Aevum transaction anyone can check.
 
 - Live site: **https://cuewright-six.vercel.app** (Aevum Testnet, test tUSD8 only, no real funds)
 - Try it without a wallet: [/demo](https://cuewright-six.vercel.app/demo) runs a real job from a labelled, server-held test wallet
@@ -35,12 +35,14 @@ Archived runs keep the commit they ran on, so an older run can name an older com
 
 ### Where to look for each judging criterion
 
+Recording order and deployment checks: [Submission and demo](docs/submission-checklist.md).
+
 | Criterion | Start here |
 |---|---|
-| UX and presentation | [/demo](https://cuewright-six.vercel.app/demo) needs no wallet and checks its own readiness; every page works at phone width; errors say what happened to your money |
+| UX and presentation | [/demo](https://cuewright-six.vercel.app/demo) needs no wallet and checks its own readiness; every page works at phone width; errors say what happened and what to do next (`make e2e-errors` breaks the site on purpose and checks, on phone and desktop) |
 | Reliable demo, verifiable on chain | [Check it in five minutes](#check-it-in-five-minutes); `make judge-verify` rebuilds any run from Aevum logs |
 | Documentation | This file, [/docs](https://cuewright-six.vercel.app/docs), [Configuration](#configuration), [Known constraints](#known-constraints) |
-| Innovation and agentic mechanics | [How it works](#how-it-works), [Agentic payment primitives](#agentic-payment-primitives): an agent that hires, checks, pays and replaces workers inside a signed mandate |
+| Innovation and agentic mechanics | `make aa-session SITE=…` shows an agent key granted, spending within its limit, refused outside it, and revoked ([recorded run](#evidence)); [How it works](#how-it-works), [Agentic payment primitives](#agentic-payment-primitives): an agent that hires, checks, pays and replaces workers inside a signed mandate |
 | Technical quality | [Architecture](#architecture), `contracts/test`, `make test`, the restart drills in [Evidence](#evidence) |
 | Utility and monetization | [Business model and roadmap](#business-model-and-roadmap) |
 | Safety, trust and control | [Safety model](#safety-model), [Who can stop what](#who-can-stop-what) |
@@ -355,13 +357,14 @@ Every service validates its environment at start and refuses to run on a missing
 | `X402_FACILITATOR_PRIVATE_KEY` | secret | Facilitator role key; it pays settlement gas. Unset → no facilitator routes |
 | `X402_FACILITATOR_URL` | optional | Use another x402 v2 facilitator instead of the built-in one |
 | `TRUST_PROXY` | default `true` when hosted | Which proxies may set the client address used for rate limits: `true`, `false` or a hop count. Set the hop count if the API is reachable without going through your proxy, because `true` believes any `X-Forwarded-For` |
+| `SITE_PROXY_SECRET` | optional | Random hex, 32+ characters, the same on the web host. Lets the API trust the visitor address the site passes on, and nothing else |
 | `PYTHON_BIN`, `WORKERS_DIR` | defaults | For the preview transcriber |
 
 **Orchestrator** (`apps/orchestrator/src/config.ts`): `RELAYER_PRIVATE_KEY`, `AGENT_PRIVATE_KEY`, `DEMO_POOL_PRIVATE_KEY` (secrets, or `<ROLE>_KEYSTORE` + `KEYSTORE_PASSWORD_FILE` locally), `QUOTE_TTL_SEC` (60), `ASSIGN_MARGIN_SEC` (25), `TICK_MS`, `RECONCILE_MS`, `APP_URL` (for ERC-8004 feedback URIs).
 
 **Workers** (`workers/`): `CUEWRIGHT_API_URL`, `PROVIDER_API_KEY`, `PROVIDER_ROLE` + `<ROLE>_PRIVATE_KEY`, `PRICE_ATOMIC_PER_MIN`, `MIN_ATOMIC`, `ASR_MODEL` (base), `ASR_THREADS`. Verifier: `VERIFIER_API_KEY`, `VERIFIER_PRIVATE_KEY`, `VERIFIER_MODEL` (tiny). Its accept and reject thresholds are not settings: they come from the policy the buyer signed.
 
-**Web**: `API_ORIGIN` (where `/v1` is proxied), `NEXT_PUBLIC_AEVUM_RPC_URL`, `NEXT_PUBLIC_EXPLORER_URL`.
+**Web**: `API_ORIGIN` (where `/v1` is proxied), `SITE_PROXY_SECRET` (optional, same as the API), `NEXT_PUBLIC_AEVUM_RPC_URL`, `NEXT_PUBLIC_EXPLORER_URL`.
 
 **Scripts**: `SITE`, `<ROLE>_KEYSTORE`, `KEYSTORE_PASSWORD_FILE`, `BUDGET`, `HEADFUL`, `OWNER_ACTIONS`, `SALT`, `CUEWRIGHT_API_KEY`, `BUY`.
 
@@ -400,9 +403,10 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 - **x402 `exact` with EIP-3009 doesn't bind a payment to a URL.** The server binds the first valid payload to one order durably and refuses it anywhere else. The facilitator only settles to allowlisted recipients, so it can't be used as a free gas relay.
 - **Smart accounts from the first factory (`0x2C81…9D68`) are not safe to use.** In those accounts a leaked session key could sign token transfers, spend the native balance on gas, and keep working after an owner change. The current factory (`0x82B4…7110`) fixes all three. Existing accounts can't be upgraded: move any funds out and create a new one. Regular-wallet jobs were never affected.
 - **ScopedAccount is minimal and unaudited.** One owner, session keys scoped to two contracts and five selectors, no upgradeability, no social recovery. Session spending is counted at validation, so a UserOp that validates but then reverts still uses limit (it fails safe).
-- **Verification is automatic.** A separate, smaller verifier model operated by Cuewright re-transcribes each segment and compares word error rate. It catches empty, wrong-language and garbage results, not subtle errors; the owner can reject a segment in review.
+- **Verification is an agreement check.** A second, smaller model transcribes each segment and the two are compared. In [our test](docs/quality/README.md#how-the-verifier-decides) it refused all empty, unrelated and padded transcripts and let only 3 of 73 with 30% wrong words through, but it accepted 60 of 73 with one "not" slipped in. Use "I approve each section" when the wording matters.
 - **Verification is a separate model, not a separate party.** The verifier is a separate verifier model operated by Cuewright with its own key. It is not an outside auditor.
 - **Open requirements for smart accounts.** A paymaster owned by the account holder (today gas comes from the account's EntryPoint deposit) and a pinned public bundler (today Cuewright's self-hosted bundler key submits `handleOps`). Smart-account funding is a developer integration (`make aa-session`, `ownerAccount` in `POST /v1/jobs`); the browser flow funds from a regular wallet.
+- **Rate limits need a shared secret to see visitors behind the site.** With `SITE_PROXY_SECRET` set on both the API and the web host, the API counts each visitor separately and ignores forged addresses. Without it, the API falls back to `TRUST_PROXY`.
 - **Single-instance core.** Rate limits and the facilitator's nonce queue live in one process.
 - **No WebSocket on Aevum's public RPC**, so the indexer polls.
 
@@ -413,6 +417,18 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 **Who it's for.** Teams that caption a steady flow of recordings (podcasts, lectures, support calls) and want to route work to many independent transcription workers without trusting any one of them with a budget. Workers are anyone with a CPU or GPU and a model; they're paid per accepted segment with no invoicing.
 
 **How it would make money, after the testnet.** A small orchestration fee on accepted work only, shown in the mandate before the owner signs (today it's zero; there's no fee switch in the contract). Paid previews over x402 are a separate, per-call product. Distribution: the SDK and MCP server put Cuewright inside agents and media tools; worker onboarding is one registration transaction.
+
+**What 100 hours of audio a month could look like (an estimate, not a result).** Uses today's test price of 0.045 per audio minute as if it were dollars, and assumes a 10% fee, one-minute sections and $0.05 per CPU-hour.
+
+| | Per month | Basis |
+|---|---:|---|
+| Customer pays | $270 | 6,000 minutes at the test price |
+| Workers receive | $243 | 90%; transcribing takes them about 43 hours on 2 CPUs (measured 2.3× real time), roughly $4 |
+| Cuewright's fee | $27 | Assumed 10% |
+| Verifier compute | −$4 | At most the same again as the workers |
+| Left for network fees | **$23** | Each section costs about 440,000 gas (measured), so gas must stay under about $0.009 per million |
+
+Network fees decide whether this works. Today's sections are about 16 seconds, which costs about four times as much gas per minute, so longer sections or batched payments come before any mainnet launch. No customers have been interviewed yet.
 
 **Toward mainnet**
 

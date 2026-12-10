@@ -63,7 +63,10 @@ async function main() {
     every(1000, "media", o, () => drainOutbox(o, 1, "media")),
     every(60_000, "demo sweep", o, () => sweepDemoSessions(o)),
     every(10 * 60_000, "retention", o, () => sweepRetention(o)),
-    every(o.cfg.TICK_MS, "tick", o, () => tick(o)),
+    every(o.cfg.TICK_MS, "tick", o, async () => {
+      await tick(o);
+      await o.sql`insert into service_heartbeats (name) values ('orchestrator') on conflict (name) do update set seen_at = now()`;
+    }),
     every(o.cfg.RECONCILE_MS, "reconcile", o, async () => {
       await o.agent.reconcile(onFinal);
       await o.relayer.reconcile(onFinal);

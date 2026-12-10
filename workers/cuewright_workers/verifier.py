@@ -65,6 +65,25 @@ def wer(ref: list[str], hyp: list[str]) -> float:
     return prev[-1] / len(ref)
 
 
+def judge(hyp: list[dict], ref: list[dict], clip_seconds: float, limits: tuple[float, float, float], review_approved: bool = False) -> tuple[str, str, dict]:
+    """Compare a worker's words with the verifier's own transcript of the same audio: (decision, reason, metrics)."""
+    accept_wer, reject_wer, max_cps = limits
+    hyp_words = norm_words(" ".join(w.get("text", "") for w in hyp))
+    ref_words = norm_words(" ".join(w["text"] for w in ref))
+    score = wer(ref_words, hyp_words)
+    cps = sum(len(w.get("text", "")) for w in hyp) / clip_seconds
+    metrics = {"wer": round(score, 4), "refWords": len(ref_words), "hypWords": len(hyp_words), "charsPerSec": round(cps, 2)}
+    if len(ref_words) >= 5 and len(hyp_words) == 0:
+        return "REJECT", "speech in the clip has no transcript", metrics
+    if cps > max_cps:
+        return "REJECT", "implausibly dense text for the audio length", metrics
+    if score > reject_wer:
+        return "REJECT", "transcript does not match the audio", metrics
+    if score > accept_wer and not review_approved:
+        return "REVIEW", "The two transcripts disagree.", metrics
+    return "ACCEPT", "approved by the owner after review" if score > accept_wer else "passed structural, chain and transcript-agreement checks", metrics
+
+
 class Rpc:
     def __init__(self, url: str):
         self.url = url
@@ -115,13 +134,18 @@ class Verifier:
         policy = t.get("policy") or {}
         if policy_hash(policy) != str(exp["policyHash"]).lower():
             return {"decision": "REJECT", "reason": "the acceptance policy differs from the one the buyer signed", "metrics": {}, "structuralErrors": ["policy hash mismatch"]}
-        accept_wer, reject_wer, max_cps = thresholds(policy)
+        limits = thresholds(policy)
         clip = self.api.download(t["clip"]["url"])
         raw = self.api.download(t["result"]["url"])
         errors: list[str] = []
         metrics: dict = {}
         if "0x" + hashlib.sha256(clip).hexdigest() != t["clipSha256"].lower():
             return {"decision": "REJECT", "reason": "audio digest mismatch", "metrics": metrics, "structuralErrors": ["clip digest mismatch"]}
+        # The file checked here must be the very one the worker signed and the acceptance will name.
+        digest = hashlib.sha256(raw).digest()
+        commitment = chain.result_commitment(chain.unhex(exp["resultSalt"]), digest, chain.unhex(exp["jobId"]), int(exp["segmentIndex"]), int(exp["attemptNonce"]))
+        if chain.hx(digest) != str(exp["resultSha256"]).lower() or commitment.lower() != str(exp["resultCommitment"]).lower():
+            return {"decision": "REJECT", "reason": "the stored result is not the one the worker signed", "metrics": metrics, "structuralErrors": ["result commitment mismatch"]}
         try:
             res = json.loads(raw.decode("utf-8"))
         except ValueError:
@@ -147,22 +171,10 @@ class Verifier:
             t0 = time.perf_counter()
             ref = asr.transcribe(self.model, p, t.get("language") or None)
             metrics["verifierInferenceMs"] = int((time.perf_counter() - t0) * 1000)
-        hyp_words = norm_words(" ".join(w.get("text", "") for w in words))
-        ref_words = norm_words(" ".join(w["text"] for w in ref["words"]))
-        score = wer(ref_words, hyp_words)
-        dur_s = max(0.001, (len(clip) - 44) / 32000)
-        cps = sum(len(w.get("text", "")) for w in words) / dur_s
-        metrics.update({"wer": round(score, 4), "refWords": len(ref_words), "hypWords": len(hyp_words), "charsPerSec": round(cps, 2)})
-
-        if len(ref_words) >= 5 and len(hyp_words) == 0:
-            return {"decision": "REJECT", "reason": "speech in the clip has no transcript", "metrics": metrics, "structuralErrors": []}
-        if cps > max_cps:
-            return {"decision": "REJECT", "reason": "implausibly dense text for the audio length", "metrics": metrics, "structuralErrors": []}
-        if score > reject_wer:
-            return {"decision": "REJECT", "reason": "transcript does not match the audio", "metrics": metrics, "structuralErrors": []}
-        if score > accept_wer and not t.get("reviewApproved"):
-            return {"decision": "REVIEW", "reason": "The two transcripts disagree.", "metrics": metrics, "structuralErrors": []}
-        reason = "approved by the owner after review" if score > accept_wer else "passed structural, chain and transcript-agreement checks"
+        decision, reason, scores = judge(words, ref["words"], max(0.001, (len(clip) - 44) / 32000), limits, bool(t.get("reviewApproved")))
+        metrics.update(scores)
+        if decision != "ACCEPT":
+            return {"decision": decision, "reason": reason, "metrics": metrics, "structuralErrors": []}
 
         valid_until = min(int(exp["chainDeadline"]), int(time.time()) + 120)
         msg = {

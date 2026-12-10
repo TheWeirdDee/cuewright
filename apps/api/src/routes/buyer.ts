@@ -380,11 +380,11 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     // The owner listens to the section they're deciding on: a short-lived link to their own recording.
     const audioUrl = m ? ctx.storage.sign(`media/${m.media_id}/normalized.wav`, `ws:${p.workspaceId}`, 900).url : null;
     const rows = await ctx.sql<{
-      result_id: string; result_commitment: string; idx: number; core_start_sample: string; core_end_sample: string; object_key: string;
+      result_id: string; result_commitment: string; idx: number; core_start_sample: string; core_end_sample: string; object_key: string; result_sha256: string;
       provider: string; chain_deadline: string; amount_atomic: string; attempt_nonce: string; a_state: string; r_state: string; s_state: string;
       decision: "APPROVE" | "REJECT" | null; decided_at: Date | null;
     }[]>`
-      select r.id as result_id, r.result_commitment, s.idx, s.core_start_sample, s.core_end_sample, r.object_key, p.display_name as provider,
+      select r.id as result_id, r.result_commitment, s.idx, s.core_start_sample, s.core_end_sample, r.object_key, r.result_sha256, p.display_name as provider,
         a.chain_deadline, a.amount_atomic, a.attempt_nonce, a.state as a_state, r.state as r_state, s.state as s_state, v.decision, v.created_at as decided_at
       from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id join providers p on p.id = a.provider_id
       left join reviews v on v.result_id = r.id
@@ -395,7 +395,10 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
       let cues: { startMs: number; endMs: number; text: string }[] | null = null;
       if (!r.decision) {
         try {
-          cues = (JSON.parse((await ctx.storage.get(r.object_key)).toString("utf8")) as { cues?: { startMs: number; endMs: number; text: string }[] }).cues ?? [];
+          const raw = await ctx.storage.get(r.object_key);
+          // Never show the owner a text other than the one their approval will pay for.
+          if (`0x${createHash("sha256").update(raw).digest("hex")}` !== r.result_sha256) throw new Error("result changed");
+          cues = (JSON.parse(raw.toString("utf8")) as { cues?: { startMs: number; endMs: number; text: string }[] }).cues ?? [];
         } catch { /* text unavailable: the page disables approval and offers a retry */ }
       }
       const status = !r.decision

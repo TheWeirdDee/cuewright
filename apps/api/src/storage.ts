@@ -1,6 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform, type Readable } from "node:stream";
@@ -27,6 +27,25 @@ export class PrivateStorage {
     const p = this.path(key);
     await mkdir(dirname(p), { recursive: true });
     await writeFile(p, data);
+  }
+
+  /** Write an object whose name is derived from its content. It appears complete or not at all and is never overwritten. */
+  async putOnce(key: string, data: Buffer): Promise<void> {
+    const p = this.path(key);
+    await mkdir(dirname(p), { recursive: true });
+    const tmp = `${p}.${randomBytes(6).toString("hex")}.tmp`;
+    try {
+      await writeFile(tmp, data, { flag: "wx" });
+      // Hard-link publication is atomic and refuses to replace an existing object.
+      try {
+        await link(tmp, p);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+        if (!(await readFile(p)).equals(data)) throw new Error("Immutable object content mismatch");
+      }
+    } finally {
+      await rm(tmp, { force: true });
+    }
   }
 
   /**

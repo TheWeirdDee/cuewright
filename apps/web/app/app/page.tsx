@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/session";
+import { RequireUser } from "@/components/require-user";
 import { dateLabel, shortHash, tusd8 } from "@/lib/format";
-import { SignIn } from "@/components/wallet";
 import { ErrorNote, Spinner, Status, type Tone } from "@/components/ui";
 
 interface JobRow {
@@ -29,12 +29,9 @@ const STATUS: Record<string, [Tone, string]> = {
 
 export default function AppHome() {
   const me = useMe();
-  const qc = useQueryClient();
-  const jobs = useQuery({ queryKey: ["jobs"], queryFn: () => api<{ data: JobRow[] }>("/v1/jobs").then((r) => r.data), enabled: !!me.data });
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: () => api<{ data: JobRow[] }>("/v1/jobs").then((r) => r.data), enabled: !!me.data, refetchInterval: 10_000 });
 
-  if (me.isLoading) return <Page><Spinner label="Loading…" /></Page>;
-  if (me.error) return <Page><ErrorNote message="Can't reach the server. Your job is safe. Try again." onRetry={() => void me.refetch()} /></Page>;
-  if (!me.data) return <Page><SignIn onSignedIn={() => void qc.invalidateQueries()} /></Page>;
+  if (!me.data) return <Page><RequireUser>{() => null}</RequireUser></Page>;
 
   const list = jobs.data ?? [];
   const count = (st: string[]) => list.filter((j) => st.includes(j.status)).length;
@@ -61,7 +58,7 @@ export default function AppHome() {
         ].map(([k, v]) => (
           <div key={k} className="panel p-4">
             <dt className="text-[12px] text-ink-3">{k}</dt>
-            <dd className="mono text-[22px] leading-7 mt-1">{jobs.isLoading ? "…" : v}</dd>
+            <dd className="mono text-[22px] leading-7 mt-1">{jobs.data ? v : jobs.isLoading ? "…" : "—"}</dd>
           </div>
         ))}
       </dl>
@@ -69,6 +66,15 @@ export default function AppHome() {
       <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 mt-6 items-start">
         <div className="min-w-0">
           {jobs.isLoading ? <Spinner label="Loading jobs…" /> : null}
+          {jobs.isError ? (
+            <div className="mb-4">
+              <ErrorNote
+                title={jobs.data ? "This list may be out of date" : "We couldn't load your jobs"}
+                message="Your jobs are safe and keep running."
+                onRetry={() => void jobs.refetch()}
+              />
+            </div>
+          ) : null}
           {jobs.data && jobs.data.length === 0 ? (
             <div className="panel p-8 text-center">
               <p className="text-[18px] font-medium">No jobs yet</p>

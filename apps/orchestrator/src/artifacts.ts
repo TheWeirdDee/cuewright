@@ -21,7 +21,9 @@ export async function assemble(o: Orch, jobId: string, partial: boolean): Promis
   const inputs = [];
   for (const a of accepted) {
     const s = segs.find((x) => x.idx === a.idx)!;
-    const body = JSON.parse(await readFile(storagePath(o.cfg, a.object_key), "utf8")) as { words: Word[] };
+    const raw = await readFile(storagePath(o.cfg, a.object_key));
+    if (`0x${createHash("sha256").update(raw).digest("hex")}` !== a.result_sha256) throw new Error(`Result for section ${a.idx + 1} differs from the one that was paid for`);
+    const body = JSON.parse(raw.toString("utf8")) as { words: Word[] };
     inputs.push({
       index: a.idx,
       coreStartMs: Math.round(Number(s.core_start_sample) / 16),

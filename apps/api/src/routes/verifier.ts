@@ -23,6 +23,8 @@ const decisionBody = z
 export function registerVerifierRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post("/v1/verifier/claim", async (req, reply) => {
     requireService(req, "verifier");
+    await ctx.sql`insert into service_heartbeats (name) values ('verifier') on conflict (name) do update set seen_at = now()
+      where service_heartbeats.seen_at < now() - interval '5 seconds'`;
     const task = await ctx.sql.begin(async (tx) => {
       const [r] = await tx<{ id: string; review_approved: boolean }[]>`
         select r.id, exists(select 1 from reviews v where v.result_id = r.id and v.decision = 'APPROVE') as review_approved
@@ -45,7 +47,7 @@ export function registerVerifierRoutes(app: FastifyInstance, ctx: Ctx) {
       return;
     }
     const [d] = await ctx.sql<Record<string, string | number | bigint>[]>`
-      select r.object_key, r.result_commitment, a.attempt_nonce, a.quote_digest, a.amount_atomic, a.payout_wallet_snapshot, a.chain_deadline,
+      select r.object_key, r.result_commitment, r.result_sha256, r.result_salt, a.attempt_nonce, a.quote_digest, a.amount_atomic, a.payout_wallet_snapshot, a.chain_deadline,
         j.chain_job_id, j.policy_hash, j.policy_json, j.language, j.quality_profile, s.idx, s.segment_id, s.clip_key, s.clip_sha256,
         s.context_start_sample, s.context_end_sample
       from results r join assignments a on a.id = r.assignment_id join jobs j on j.id = a.job_id join segments s on s.id = a.segment_id
@@ -69,6 +71,8 @@ export function registerVerifierRoutes(app: FastifyInstance, ctx: Ctx) {
           attemptNonce: String(d!.attempt_nonce),
           quoteDigest: d!.quote_digest,
           resultCommitment: d!.result_commitment,
+          resultSha256: d!.result_sha256,
+          resultSalt: d!.result_salt,
           policyHash: d!.policy_hash,
           amount: String(d!.amount_atomic),
           payout: getAddress(String(d!.payout_wallet_snapshot)),

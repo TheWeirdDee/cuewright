@@ -3,10 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError } from "@/lib/api";
-import { useMe } from "@/lib/session";
+import { api } from "@/lib/api";
+import { RequireUser } from "@/components/require-user";
 import { dateLabel } from "@/lib/format";
-import { SignIn } from "@/components/wallet";
 import { ErrorNote, Spinner, Status } from "@/components/ui";
 
 interface KeyRow {
@@ -27,12 +26,21 @@ const SCOPES = [
 ] as const;
 
 export default function Keys() {
-  const me = useMe();
-  const qc = useQueryClient();
-  if (me.isLoading) return <Page><Spinner label="Loading…" /></Page>;
-  if (!me.data) return <Page><SignIn onSignedIn={() => void qc.invalidateQueries()} /></Page>;
-  if (me.data.isDemo) return <Page><p className="well p-5 text-small text-ink-2">Agent keys belong to your own wallet's workspace. Connect your wallet to create one.</p></Page>;
-  return <Page><Body /></Page>;
+  return (
+    <Page>
+      <RequireUser>
+        {(me) =>
+          me.isDemo ? (
+            <p className="well p-5 text-small text-ink-2">
+              You&apos;re using a demo test wallet, which can&apos;t create agent keys. Sign out from the menu, then sign in with your own wallet.
+            </p>
+          ) : (
+            <Body />
+          )
+        }
+      </RequireUser>
+    </Page>
+  );
 }
 
 function Body() {
@@ -42,11 +50,11 @@ function Body() {
   const [scopes, setScopes] = useState<string[]>(["jobs:read"]);
   const [days, setDays] = useState(7);
   const [created, setCreated] = useState<{ token: string; name: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"" | "yes" | "no">("");
 
   const create = useMutation({
     mutationFn: () => api<{ data: { token: string } }>("/v1/api-keys", { method: "POST", json: { name, scopes, expiresInDays: days } }).then((r) => r.data),
-    onSuccess: (d) => { setCreated({ token: d.token, name }); setCopied(false); void qc.invalidateQueries({ queryKey: ["keys"] }); },
+    onSuccess: (d) => { setCreated({ token: d.token, name }); setCopied(""); void qc.invalidateQueries({ queryKey: ["keys"] }); },
   });
   const revoke = useMutation({
     mutationFn: (id: string) => api(`/v1/api-keys/${id}`, { method: "DELETE" }),
@@ -96,7 +104,8 @@ function Body() {
             {create.isPending ? "Creating…" : "Create key"}
           </button>
         </div>
-        {create.error ? <ErrorNote message={create.error.message} requestId={create.error instanceof ApiError ? create.error.requestId : undefined} /> : null}
+        {scopes.length === 0 ? <p className="text-small text-hold">Choose at least one thing this key can do.</p> : null}
+        {create.error ? <ErrorNote error={create.error} /> : null}
       </form>
 
       {created ? (
@@ -104,7 +113,7 @@ function Body() {
           <p><span className="font-medium">{created.name}</span>: copy this key now. It won&apos;t be shown again.</p>
           <code className="mono break-all bg-surface px-3 py-2 rounded">{created.token}</code>
           <div className="flex gap-3">
-            <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(created.token).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</button>
+            <button type="button" className="btn" onClick={() => void (navigator.clipboard?.writeText(created.token) ?? Promise.reject()).then(() => setCopied("yes"), () => setCopied("no"))}>{copied === "yes" ? "Copied" : copied === "no" ? "Select the key above and copy it" : "Copy"}</button>
             <button type="button" className="btn" onClick={() => setCreated(null)}>Done</button>
           </div>
           <p className="text-ink-2">
@@ -117,7 +126,7 @@ function Body() {
       <section>
         <h2 className="text-h2 mb-3">Your keys</h2>
         {keys.isLoading ? <Spinner label="Loading keys…" /> : null}
-        {keys.error ? <ErrorNote message={keys.error.message} onRetry={() => void keys.refetch()} /> : null}
+        {keys.error ? <ErrorNote error={keys.error} onRetry={() => void keys.refetch()} /> : null}
         {keys.data && keys.data.length === 0 ? <p className="well p-5 text-small text-ink-2">No keys yet.</p> : null}
         {keys.data && keys.data.length > 0 ? (
           <ul className="panel divide-y divide-line">
@@ -141,7 +150,7 @@ function Body() {
             ))}
           </ul>
         ) : null}
-        {revoke.error ? <ErrorNote message={revoke.error.message} /> : null}
+        {revoke.error ? <div className="mt-3"><ErrorNote title="That key may still be active" message="We couldn't confirm it was revoked. Try again." /></div> : null}
       </section>
     </div>
   );

@@ -27,6 +27,11 @@ export const configSchema = z.object({
   VERIFIER_ADDRESS: addr,
   /** Which proxies may set the client address: "true" (all), "false", or the number of proxy hops. Hosted default: true. */
   TRUST_PROXY: z.string().regex(/^(true|false|\d+)$/).transform((v) => (v === "true" ? true : v === "false" ? false : Number(v))).optional(),
+  /**
+   * Shared with the website only. It calls the API under /_site/<secret>/v1, which proves the visitor address it reports
+   * is genuine. Every other caller is limited by the address that really connected, whatever headers it sends.
+   */
+  SITE_PROXY_SECRET: z.preprocess((v) => v || undefined, z.string().regex(/^[0-9a-f]{32,}$/).optional()),
   SAMPLES_DIR: z.string().min(1),
   DEMO_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(true),
   DEMO_MAX_CAP_ATOMIC: z.coerce.bigint().default(150_000n),

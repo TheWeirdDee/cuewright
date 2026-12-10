@@ -2,14 +2,14 @@
 
 import { use, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { erc20Abi, type Address, type Hex } from "viem";
 import { useAccount, useReadContract, useSignTypedData, useSwitchChain } from "wagmi";
 import { api, ApiError } from "@/lib/api";
-import { useMe } from "@/lib/session";
-import { tusd8 } from "@/lib/format";
+import { outcomeUnknown, PlainError } from "@/lib/errors";
+import { RequireUser } from "@/components/require-user";
+import { shortHash, tusd8 } from "@/lib/format";
 import { aevum, TUSD8, typedMessage, type TypedPayload } from "@/lib/wallet";
-import { SignIn } from "@/components/wallet";
 import { ErrorNote, Spinner } from "@/components/ui";
 
 interface Intent {
@@ -22,11 +22,7 @@ const key = () => crypto.randomUUID().replace(/-/g, "");
 
 export default function Approve({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const me = useMe();
-  const qc = useQueryClient();
-  if (me.isLoading) return <Page><Spinner label="Loading…" /></Page>;
-  if (!me.data) return <Page><SignIn onSignedIn={() => void qc.invalidateQueries()} /></Page>;
-  return <Page><Body id={id} /></Page>;
+  return <Page><RequireUser>{() => <Body id={id} />}</RequireUser></Page>;
 }
 
 function Body({ id }: { id: string }) {
@@ -36,7 +32,7 @@ function Body({ id }: { id: string }) {
   const { signTypedDataAsync } = useSignTypedData();
   const [showRaw, setShowRaw] = useState(false);
   const [step, setStep] = useState<string | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   const intent = useQuery({
     queryKey: ["intent", id],
@@ -55,7 +51,15 @@ function Body({ id }: { id: string }) {
   });
 
   if (intent.isLoading) return <Spinner label="Preparing the payment…" />;
-  if (intent.error || !intent.data) return <ErrorNote message={intent.error?.message ?? "We couldn't load the latest state."} onRetry={() => void intent.refetch()} />;
+  if (intent.error || !intent.data) {
+    const open = { href: `/app/jobs/${id}`, label: "Open the job" };
+    const started = intent.error instanceof ApiError && intent.error.code === "STATE_CONFLICT";
+    return started ? (
+      <ErrorNote title="This job was already approved" message="You don't need to sign anything." action={open} />
+    ) : (
+      <ErrorNote error={intent.error} onRetry={() => void intent.refetch()} />
+    );
+  }
   const d = intent.data.display;
   const wrongWallet = !!address && !!owner && address.toLowerCase() !== owner.toLowerCase();
   const short = balance.data !== undefined && cap !== null && balance.data < cap;
@@ -76,7 +80,7 @@ function Body({ id }: { id: string }) {
       if (Number(payload.mandate.message.mandateExpiry) * 1000 < Date.now() + 90_000) {
         setStep("Refreshing this approval…");
         const fresh = await intent.refetch();
-        if (!fresh.data) throw fresh.error ?? new Error("We couldn't refresh this approval. Try again.");
+        if (!fresh.data) throw fresh.error ?? new PlainError("This approval expired", "We couldn't refresh it. Nothing was signed. Try again.");
         payload = fresh.data;
       }
       if (chainId !== aevum.id) {
@@ -91,9 +95,15 @@ function Body({ id }: { id: string }) {
       await api(`/v1/jobs/${id}/fund`, { method: "POST", idempotencyKey: key(), json: { ownerSignature, tokenSignature } });
       router.push(`/app/jobs/${id}`);
     } catch (e) {
+      // The approval may have gone through even though the answer got lost: find out before saying anything about money.
+      if (outcomeUnknown(e) || (e instanceof ApiError && e.code === "STATE_CONFLICT")) {
+        setStep("Checking whether your approval went through…");
+        const job = await api<{ data: { status: string } }>(`/v1/jobs/${id}`).catch(() => null);
+        if (job && job.data.status !== "QUOTED") return router.push(`/app/jobs/${id}`);
+        if (!job) e = new PlainError("We don't know yet if that went through", "Your approval may have been received. Open the job to check before you sign again.");
+      }
       setStep(null);
-      const msg = e instanceof Error && /reject|denied/i.test(e.message) ? new Error("You declined the signature. Nothing was spent.") : (e as Error);
-      setError(msg);
+      setError(e);
     }
   }
 
@@ -114,10 +124,22 @@ function Body({ id }: { id: string }) {
       {balance.data !== undefined ? (
         <p className={`text-small ${short ? "text-fail" : "text-ink-2"}`}>
           Your tUSD8 balance: <span className="mono">{tusd8(balance.data)}</span>
-          {short ? ". That's less than this job's limit. Lower the budget or add test tUSD8 first." : ""}
         </p>
+      ) : balance.isError ? (
+        <p className="text-small text-hold">We couldn&apos;t read your tUSD8 balance from Aevum. You can still approve; if it&apos;s too low, nothing is spent.</p>
       ) : null}
-      {wrongWallet ? <p className="text-small text-fail">Switch your wallet to the account that created this job.</p> : null}
+      {short && cap !== null ? (
+        <ErrorNote
+          title="Not enough tUSD8 for this budget"
+          message={`This job can spend up to ${tusd8(cap)}. Add test tUSD8 to this wallet, or start a new job with a smaller budget.`}
+          action={{ href: "https://faucet.qday.info/en", label: "Get test tUSD8" }}
+          onRetry={() => void balance.refetch()}
+          retryLabel="Check again"
+        />
+      ) : null}
+      {wrongWallet && owner ? (
+        <ErrorNote title="Your wallet is on a different account" message={`Switch your wallet to ${shortHash(owner)}, the account that created this job.`} />
+      ) : null}
 
       <div className="flex flex-wrap gap-3">
         <button className="btn btn-primary" disabled={!!step || wrongWallet || short} onClick={() => void approve()}>
@@ -128,7 +150,13 @@ function Body({ id }: { id: string }) {
         </button>
       </div>
       {step ? <Spinner label={step} /> : null}
-      {error ? <ErrorNote message={error.message} requestId={error instanceof ApiError ? error.requestId : undefined} /> : null}
+      {error ? (
+        <ErrorNote
+          error={error}
+          onRetry={() => void approve()}
+          action={error instanceof PlainError && error.title.startsWith("We don't know") ? { href: `/app/jobs/${id}`, label: "Open the job" } : undefined}
+        />
+      ) : null}
 
       {showRaw ? (
         <div className="grid gap-4">

@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { errorFrom, request } from "@/lib/api";
+import { explain } from "@/lib/errors";
 import { shortHash, txUrl } from "@/lib/format";
 
 export type Tone = "paid" | "hold" | "fail" | "work" | "idle";
@@ -82,10 +85,14 @@ export function Hash({ value, href, label }: { value: string; href?: string | fa
         type="button"
         className="text-ink-3 hover:text-ink transition-colors duration-150"
         onClick={() => {
-          void navigator.clipboard.writeText(value).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
-          });
+          // The browser may block copying; the full value is in the tooltip either way.
+          void navigator.clipboard?.writeText(value).then(
+            () => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1200);
+            },
+            () => undefined,
+          );
         }}
         aria-label={copied ? "Copied" : `Copy ${label ?? "value"}`}
         title={copied ? "Copied" : "Copy"}
@@ -117,18 +124,114 @@ export function Spinner({ label }: { label: string }) {
   );
 }
 
-export function ErrorNote({ message, requestId, onRetry }: { message: string; requestId?: string | undefined; onRetry?: () => void }) {
+/**
+ * Says what went wrong, what it means and what to do next. Announced to screen readers and scrolled into view, so a
+ * failure never passes unnoticed. Give it the thrown `error`, or a `title` and `message` you wrote yourself.
+ */
+export function ErrorNote({
+  error,
+  title,
+  message,
+  onRetry,
+  retryLabel = "Try again",
+  action,
+}: {
+  error?: unknown;
+  title?: string | undefined;
+  message?: string | undefined;
+  onRetry?: (() => void) | undefined;
+  retryLabel?: string;
+  action?: { href: string; label: string } | undefined;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const x = error ? explain(error) : null;
+  const head = title ?? x?.title ?? "Something went wrong";
+  const detail = message ?? x?.detail;
+  const link = action ?? x?.link;
+  const info = x?.tone === "info";
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [head, detail]);
   return (
-    <div role="alert" className="panel p-4 flex items-start justify-between gap-4">
-      <div>
-        <Status tone="fail">{message}</Status>
-        {requestId ? <p className="mono text-ink-3 mt-1">Reference {requestId}</p> : null}
+    <div
+      ref={ref}
+      role={info ? "status" : "alert"}
+      className={`rounded-[14px] border p-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 text-left ${info ? "border-line-2 bg-surface" : "border-fail/40 bg-fail/[0.07]"}`}
+    >
+      <div className="flex gap-2.5 min-w-0 flex-1 basis-[220px]">
+        <Glyph tone={info ? "idle" : "fail"} className={`mt-[5px] ${info ? "text-ink-2" : "text-fail"}`} />
+        <div className="min-w-0">
+          <p className="font-medium break-words">{head}</p>
+          {detail ? <p className="text-small text-ink-2 mt-0.5 break-words">{detail}</p> : null}
+          {x?.requestId && x.tone === "fail" ? <p className="mono text-[12px] text-ink-3 mt-1 break-all">Reference {x.requestId}</p> : null}
+        </div>
       </div>
-      {onRetry ? (
-        <button className="btn btn-secondary h-9" onClick={onRetry}>
-          Retry
-        </button>
+      {onRetry || link ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {link ? (
+            link.href.startsWith("/") ? (
+              <Link className="btn btn-secondary h-10" href={link.href}>
+                {link.label}
+              </Link>
+            ) : (
+              <a className="btn btn-secondary h-10" href={link.href} target="_blank" rel="noreferrer">
+                {link.label}
+              </a>
+            )
+          ) : null}
+          {onRetry ? (
+            <button type="button" className="btn btn-secondary h-10" onClick={onRetry}>
+              {retryLabel}
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
+  );
+}
+
+/** A download that says so when it fails, instead of opening a page of error text. */
+export function DownloadButton({ href, children, className }: { href: string; children: ReactNode; className: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function go() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await request(href, {}, 60_000);
+      if (!res.ok) throw await errorFrom(res);
+      const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "subtitles.srt";
+      const url = URL.createObjectURL(await res.blob());
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <a
+        className={className}
+        href={href}
+        aria-busy={busy}
+        onClick={(e) => {
+          e.preventDefault();
+          void go();
+        }}
+      >
+        {busy ? "Downloading…" : children}
+      </a>
+      {error ? (
+        <div className="basis-full max-w-[460px]">
+          <ErrorNote error={error} onRetry={() => void go()} />
+        </div>
+      ) : null}
+    </>
   );
 }

@@ -47,6 +47,7 @@ class Worker:
         self.model = asr.load_model(os.environ.get("ASR_MODEL", "base"))
         self.hardware = f"{platform.machine()} {platform.processor() or platform.system()} cpu x{os.environ.get('ASR_THREADS', '2')}"[:200]
         self.interrupt: str | None = None
+        self.working: str | None = None  # the assignment being transcribed or delivered right now
         self.lock = threading.Lock()
         log("worker ready", worker=self.worker_id, signer=self.address, model=f"{self.model.repo}@{self.model.revision}")
 
@@ -63,9 +64,24 @@ class Worker:
                 intr = (r or {}).get("data", {}).get("interrupt")
                 with self.lock:
                     self.interrupt = intr["assignmentId"] if intr else None
+                for rel in (r or {}).get("data", {}).get("releasable", []):
+                    self.hand_back(rel)
             except Exception as e:  # network errors: keep trying, never crash the worker
                 log("heartbeat failed", err=str(e)[:200])
             time.sleep(5)
+
+    def hand_back(self, rel: dict) -> None:
+        """Sign a rejected attempt back so its section can be redone now instead of when the assignment expires."""
+        aid = rel["assignmentId"]
+        with self.lock:
+            if aid == self.working:  # never give up something still being worked on
+                return
+        sig, _ = chain.sign_typed(self.key, chain.app_domain(int(rel["chainId"]), rel["settlement"]), "Release", rel["message"])
+        try:
+            self.api.post(f"/v1/provider/assignments/{aid}/release", {"signature": sig, "validUntil": str(rel["message"]["validUntil"])})
+            log("handed back a rejected section", assignment=aid, segment=rel["message"]["segmentIndex"])
+        except ApiError as e:
+            log("hand-back refused", assignment=aid, code=e.code)
 
     def interrupted(self, assignment_id: str) -> bool:
         with self.lock:
@@ -94,6 +110,8 @@ class Worker:
             return False
         a = r["data"]
         aid = a["assignmentId"]
+        with self.lock:
+            self.working = aid
         log("claimed", assignment=aid, segment=a["segmentIndex"], nonce=a["attemptNonce"], deadline=a["chainDeadline"])
         clip = self.api.download(a["clip"]["url"])
         if "0x" + hashlib.sha256(clip).hexdigest() != a["clipSha256"].lower():
@@ -181,7 +199,12 @@ class Worker:
         while True:
             try:
                 self.quote_pending()
-                if not self.work_once():
+                try:
+                    busy = self.work_once()
+                finally:
+                    with self.lock:
+                        self.working = None
+                if not busy:
                     time.sleep(1.5)
             except ApiError as e:
                 log("api error", code=e.code, status=e.status)

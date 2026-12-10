@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { erc20Abi, getAddress, toHex, type Hex } from "viem";
 import { useAccount, useConnect, useReadContract, useSignTypedData, useSwitchChain } from "wagmi";
-import { api, ApiError } from "@/lib/api";
+import { api, errorFrom, request } from "@/lib/api";
+import { PlainError } from "@/lib/errors";
 import { aevum, TUSD8 } from "@/lib/wallet";
 import { addressUrl, clock, shortHash, tusd8, txUrl } from "@/lib/format";
 import { ErrorNote, Spinner, Status } from "@/components/ui";
@@ -61,7 +62,7 @@ export default function PreviewPage() {
         </p>
       </div>
       {info.isLoading ? <Spinner label="Loading…" /> : null}
-      {info.error ? <ErrorNote message={info.error.message} onRetry={() => void info.refetch()} /> : null}
+      {info.error ? <ErrorNote error={info.error} onRetry={() => void info.refetch()} /> : null}
       {info.data && !info.data.enabled ? <p className="well p-5 text-small text-ink-2">Paid previews aren&apos;t enabled on this deployment.</p> : null}
       {info.data?.enabled ? <Buy info={info.data} /> : null}
     </div>
@@ -78,11 +79,13 @@ function Buy({ info }: { info: Info }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [required, setRequired] = useState<PaymentRequired | null>(null);
   const [step, setStep] = useState<string | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<{ preview: Preview; settlement: Settlement | null } | null>(null);
   const sample = info.samples.find((s) => s.id === sampleId);
   const wallets = connectors.filter((c) => c.id !== "injected").length ? connectors.filter((c) => c.id !== "injected") : connectors;
   const balance = useReadContract({ address: TUSD8, abi: erc20Abi, functionName: "balanceOf", args: address ? [address] : undefined, chainId: aevum.id, query: { enabled: !!address } });
+
+  const sent = useRef<{ orderId: string; header: string } | null>(null);
 
   // A preview paid earlier from this browser can be retrieved again with the same payment, at no charge.
   useEffect(() => { setResult(null); setRequired(null); setOrder(null); }, [sampleId, startSec]);
@@ -94,27 +97,39 @@ function Buy({ info }: { info: Info }) {
       setStep("Transcribing the clip. This takes a few seconds, and nothing is charged yet.");
       const o = await api<{ data: Order }>("/v1/preview/orders", { method: "POST", json: { sampleId, startMs: startSec * 1000, durationMs: 15_000 } });
       setOrder(o.data);
-      const r = await fetch(o.data.resourceUrl.replace(/^https?:\/\/[^/]+/, ""));
+      const r = await request(o.data.resourceUrl.replace(/^https?:\/\/[^/]+/, ""));
       const h = r.headers.get("payment-required");
-      if (r.status !== 402 || !h) throw new Error("The preview didn't return payment terms. Try again.");
+      if (r.status !== 402 || !h) throw r.status >= 400 && r.status !== 402 ? await errorFrom(r) : new PlainError("We couldn't get the price", "Nothing was charged. Try again.");
       setRequired(b64.dec<PaymentRequired>(h));
       setStep(null);
     } catch (e) {
       setStep(null);
-      setError(e as Error);
+      setOrder(null);
+      setError(e);
     }
   }
 
   async function pay() {
     if (!order || !required) return;
     const req = required.accepts.find((a) => a.scheme === "exact" && a.network === `eip155:${aevum.id}` && getAddress(a.asset) === getAddress(TUSD8));
-    if (!req) return setError(new Error("This preview asks for a payment this page doesn't support."));
+    if (!req) return setError(new PlainError("This page can't pay for that preview", "It asks for a kind of payment we don't support here. Nothing was charged."));
     setError(null);
     try {
+      // A payment already signed for this order is sent again rather than signed again, so it can't be charged twice.
+      const header = sent.current?.orderId === order.id ? sent.current.header : await signPayment(req, required);
+      sent.current = { orderId: order.id, header };
+      await collect(order, header);
+    } catch (e) {
+      setStep(null);
+      setError(e);
+    }
+  }
+
+  async function signPayment(req: Requirement, required: PaymentRequired): Promise<string> {
       let from = address;
       if (!isConnected) {
         const w = wallets[0];
-        if (!w) throw new Error("Install a browser wallet such as MetaMask to pay.");
+        if (!w) throw new PlainError("No wallet found in this browser", "Install MetaMask and reload this page. On a phone, open this page in your wallet app's browser.");
         setStep(`Waiting for ${w.name}…`);
         from = (await connectAsync({ connector: w })).accounts[0];
       }
@@ -122,7 +137,7 @@ function Buy({ info }: { info: Info }) {
         setStep("Approve switching to Aevum Testnet in your wallet.");
         await switchChainAsync({ chainId: aevum.id });
       }
-      if (!from) throw new Error("No wallet account.");
+      if (!from) throw new PlainError("Your wallet isn't connected", "Unlock it, choose an account and try again.");
       const now = Math.floor(Date.now() / 1000);
       const authorization = {
         from: getAddress(from), to: getAddress(req.payTo), value: req.amount,
@@ -139,16 +154,31 @@ function Buy({ info }: { info: Info }) {
         primaryType: "TransferWithAuthorization",
         message: { ...authorization, value: BigInt(authorization.value), validAfter: BigInt(authorization.validAfter), validBefore: BigInt(authorization.validBefore), nonce: authorization.nonce as Hex },
       });
-      const header = b64.enc({ x402Version: 2, resource: required.resource, accepted: req, payload: { signature, authorization }, extensions: required.extensions ?? {} });
-      localStorage.setItem(`cw_preview_${order.id}`, header);
+      return b64.enc({ x402Version: 2, resource: required.resource, accepted: req, payload: { signature, authorization }, extensions: required.extensions ?? {} });
+  }
+
+  async function collect(order: Order, header: string) {
+      try {
+        localStorage.setItem(`cw_preview_${order.id}`, header);
+      } catch {
+        /* storage blocked: the payment still works */
+      }
       const url = order.resourceUrl.replace(/^https?:\/\/[^/]+/, "");
       for (let i = 0; i < 12; i++) {
         setStep(i === 0 ? "Settling on Aevum through the self-hosted x402 facilitator…" : "Waiting for the transfer to confirm…");
-        const r = await fetch(url, { headers: { "payment-signature": header } });
+        let r: Response;
+        try {
+          r = await request(url, { headers: { "payment-signature": header } }, 60_000);
+        } catch {
+          // The same signed payment can be sent again safely: it is never charged twice.
+          await new Promise((res) => setTimeout(res, 5000));
+          continue;
+        }
         const pr = r.headers.get("payment-response");
         const settlement = pr ? b64.dec<Settlement>(pr) : null;
         if (r.status === 202) { await new Promise((res) => setTimeout(res, 5000)); continue; }
-        const body = await r.json();
+        const body = await r.json().catch(() => null);
+        if (r.status >= 500) { await new Promise((res) => setTimeout(res, 5000)); continue; }
         if (r.status === 200) {
           setResult({ preview: body.data.preview, settlement });
           setStep(null);
@@ -156,13 +186,10 @@ function Buy({ info }: { info: Info }) {
           return;
         }
         const reason = settlement?.errorReason ?? body?.error ?? body?.error?.code;
-        throw new Error(REASONS[String(reason)] ?? settlement?.errorMessage ?? body?.error?.message ?? "Payment didn't go through. Nothing was charged.");
+        sent.current = null; // refused for good: the next try signs a fresh payment
+        throw new PlainError("The payment didn't go through", REASONS[String(reason)] ?? (typeof body?.error?.message === "string" ? body.error.message : "Try again to sign a fresh payment."));
       }
-      throw new Error("The transfer hasn't confirmed yet. Reload later: the same payment retrieves the preview without paying again.");
-    } catch (e) {
-      setStep(null);
-      setError(/reject|denied/i.test(String((e as Error)?.message)) ? new Error("You declined the signature. Nothing was spent.") : (e as Error));
-    }
+      throw new PlainError("Your payment isn't confirmed yet", "Aevum may be busy. Try again checks the same payment; you won't be charged twice.");
   }
 
   const req = required?.accepts[0];
@@ -187,7 +214,7 @@ function Buy({ info }: { info: Info }) {
           <Row k="Paid to" v={info.payTo ? <a className="mono underline" href={addressUrl(info.payTo)} target="_blank" rel="noreferrer">{shortHash(info.payTo)}</a> : "-"} />
           <Row k="Network" v={<span className="mono">{info.network} (Aevum Testnet)</span>} />
           <Row k="Settled by" v={<span>{info.facilitator.kind}{info.facilitator.signer ? <> · <span className="mono">{shortHash(info.facilitator.signer)}</span></> : null}</span>} />
-          {address ? <Row k="Your tUSD8" v={<span className="mono">{balance.data !== undefined ? tusd8(balance.data) : "…"}</span>} /> : null}
+          {address ? <Row k="Your tUSD8" v={<span className="mono">{balance.data !== undefined ? tusd8(balance.data) : balance.isError ? "couldn't be read" : "…"}</span>} /> : null}
         </dl>
         <div className="flex flex-wrap gap-3">
           {!required ? (
@@ -197,7 +224,7 @@ function Buy({ info }: { info: Info }) {
           ) : null}
         </div>
         {step ? <Spinner label={step} /> : null}
-        {error ? <ErrorNote message={error.message} requestId={error instanceof ApiError ? error.requestId : undefined} /> : null}
+        {error ? <ErrorNote error={error} onRetry={() => void (required ? pay() : prepare())} /> : null}
       </div>
 
       <div className="grid gap-4">

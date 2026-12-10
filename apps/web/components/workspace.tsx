@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, setCsrf } from "@/lib/api";
 import { useMe } from "@/lib/session";
 import { addressUrl, shortHash } from "@/lib/format";
 import { Mark } from "./mark";
@@ -153,12 +153,22 @@ function Account() {
   const me = useMe();
   const qc = useQueryClient();
   const router = useRouter();
+  const [failed, setFailed] = useState(false);
+  if (me.isError && !me.data) {
+    return <p className="px-3 py-3 text-[13px] text-ink-3 border-t border-line">We couldn&apos;t check your sign-in. Trying again may help.</p>;
+  }
   if (!me.data) {
     return <p className="px-3 py-3 text-[13px] text-ink-3 border-t border-line">Not signed in. Connect a wallet on any page to start.</p>;
   }
   const signOut = async () => {
-    await api("/v1/auth/logout", { method: "POST" }).catch(() => undefined);
-    sessionStorage.removeItem("cw_csrf");
+    setFailed(false);
+    try {
+      await api("/v1/auth/logout", { method: "POST" });
+    } catch {
+      // Saying "signed out" while the session still works would be unsafe on a shared computer.
+      return setFailed(true);
+    }
+    setCsrf(null);
     await qc.invalidateQueries();
     router.push("/app");
   };
@@ -172,6 +182,7 @@ function Account() {
       <button className="mt-2 text-[13px] text-ink-2 hover:text-ink" onClick={() => void signOut()}>
         Sign out
       </button>
+      {failed ? <p role="alert" className="text-[12px] text-fail mt-1">You&apos;re still signed in: we couldn&apos;t reach the server. Try again.</p> : null}
     </div>
   );
 }

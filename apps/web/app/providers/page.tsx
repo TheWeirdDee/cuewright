@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { tusd8 } from "@/lib/format";
-import { serverGet } from "@/lib/server";
+import { serverRead } from "@/lib/server";
+import { Unavailable } from "@/components/unavailable";
 import { HashServer } from "@/components/hash-server";
 
 export const metadata: Metadata = { title: "Providers" };
@@ -43,7 +44,8 @@ const IDENTITY: Record<string, string> = {
 };
 
 export default async function Providers() {
-  const r = await serverGet<{ data: Provider[] }>("/v1/providers", 10);
+  const read = await serverRead<{ data: Provider[] }>("/v1/providers", 10);
+  const r = read.ok ? read.data : null;
   return (
     <div className="mx-auto max-w-[1180px] px-5 pt-16">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -58,7 +60,11 @@ export default async function Providers() {
           Run a transcription worker
         </Link>
       </div>
-      {!r || r.data.length === 0 ? (
+      {!r ? (
+        <div className="mt-8">
+          <Unavailable what="the providers" />
+        </div>
+      ) : r.data.length === 0 ? (
         <p className="well p-5 mt-8 text-small text-ink-2">No providers are registered yet.</p>
       ) : (
         <ul className="grid md:grid-cols-2 gap-4 mt-8">

@@ -25,6 +25,7 @@ export async function deleteMediaRecords(sql: Sql, mediaId: string, by: "owner" 
     if (jobs.some((j) => IN_USE.includes(j.status))) return { status: "in_use", jobs: ids, keys: [] };
     const objects = await tx<{ object_key: string }[]>`
       select r.object_key from results r join assignments a on a.id = r.assignment_id where a.job_id = any(${ids}::uuid[])
+      union select 'results/' || id::text from assignments where job_id = any(${ids}::uuid[])
       union select object_key from artifacts where job_id = any(${ids}::uuid[])`;
     const keys = [`media/${mediaId}`, ...objects.map((o) => o.object_key), ...ids.map((id) => `jobs/${id}`)];
     if (m.status === "DELETED") return { status: "already_deleted", jobs: ids, keys };
