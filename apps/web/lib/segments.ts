@@ -75,6 +75,13 @@ export function segmentViews(job: JobSnapshot, nowSec: number): SegmentView[] {
       label = "Finding a replacement";
     }
     if (late && segment.state !== "SETTLED" && !stalled && tone === "idle") label = "Late result refused";
+    // A cancelled job stops unfinished sections; say so instead of blaming an expiry or a worker.
+    if (job.status === "CANCELLED" && segment.state !== "SETTLED") {
+      tone = "fail";
+      label = "Cancelled, not paid";
+      const last = views[views.length - 1];
+      if (last && last.attempt.state !== "ACCEPTED") views[views.length - 1] = { ...last, tone: "fail", label: "Cancelled, not paid" };
+    }
     const paid = attempts.find((a) => a.state === "ACCEPTED");
     return { segment, tone, label, current, attempts: views, stalled, paidAtomic: paid?.amountAtomic ?? null };
   });
