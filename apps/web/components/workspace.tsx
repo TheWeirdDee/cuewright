@@ -24,7 +24,7 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
     items: [
       { href: "/app/keys", label: "Agent keys", icon: "key" },
       { href: "/preview", label: "Paid preview (x402)", icon: "bolt" },
-      { href: "/docs", label: "API and SDK docs", icon: "book" },
+      { href: "/docs", label: "Docs", icon: "book" },
     ],
   },
   {
@@ -37,7 +37,7 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
   {
     title: "Proof",
     items: [
-      { href: "/demo", label: "Watch a live run", icon: "play" },
+      { href: "/demo", label: "Run the live demo", icon: "play" },
       { href: "/evidence", label: "Evidence", icon: "check" },
     ],
   },

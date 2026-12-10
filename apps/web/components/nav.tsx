@@ -84,7 +84,7 @@ export function Header() {
       {open ? (
         <nav id="mobile-nav" aria-label="Mobile" className="sm:hidden border-t border-line px-5 pb-5 pt-3 intro">
           <ul className="grid gap-1">
-            {[...NAV, { href: "/demo", label: "Watch a live run" }, { href: "/app", label: "Your jobs" }].map((n) => (
+            {[...NAV, { href: "/demo", label: "Run the live demo" }, { href: "/app", label: "Your jobs" }].map((n) => (
               <li key={n.href}>
                 <Link
                   href={n.href}

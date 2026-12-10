@@ -34,8 +34,8 @@ export default async function Evidence() {
     <div className="mx-auto max-w-[1180px] px-5 pt-16">
       <h1 className="text-h1">Evidence</h1>
       <p className="text-ink-2 mt-3 max-w-[680px]">
-        Every run below happened on Aevum Testnet with real transcription and real token transfers. Each links to its transactions so you can check it
-        without trusting this site.
+        Every run below happened on Aevum Testnet with real transcription and real token transfers. The receipts let you check
+        every payment and refund on the Aevum explorer. To judge the transcription itself, open a run and read its subtitles.
       </p>
       {latestDone ? (
         <Link className="btn btn-primary mt-6 inline-flex" href={`/evidence/${latestDone.public_id}`}>
@@ -49,7 +49,7 @@ export default async function Evidence() {
           </h2>
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {[
-              ["Runs that finished every segment", `${complete.length} of ${list.length}`, "Published runs, including the ones that failed"],
+              ["Runs that finished every segment", `${complete.length} of ${list.length}`, `${dateLabel(list[list.length - 1]!.started_at)} to ${dateLabel(list[0]!.started_at)}, including the ones that failed`],
               ["Median time to finish", fmt(finishMed), "From job start to the last payment, finished runs"],
               ["Median stall to replacement paid", fmt(recoverMed), "Includes the assignment's expiry window"],
               ["Paid to stalled workers", "0 tUSD8", "Expired assignments are never paid"],

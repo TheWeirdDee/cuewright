@@ -76,7 +76,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   return (
     <div className="panel p-6 sm:p-8 max-w-[560px]">
       <h1 className="text-h2">Sign in with your wallet</h1>
-      <p className="text-ink-2 mt-2">Cuewright uses your Aevum Testnet wallet as your account. Signing in does not move funds.</p>
+      <p className="text-ink-2 mt-2">Cuewright uses your Aevum Testnet wallet as your account. Signing in does not move funds. To start a job you also need test tUSD8; the <a className="link" href="/docs#wallet">wallet guide</a> shows where to get it.</p>
 
       {isConnected ? (
         <div className="mt-6 flex flex-wrap items-center gap-3">

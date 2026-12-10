@@ -6,7 +6,7 @@ An owner signs one mandate: a spending cap, a most-per-segment price, the worker
 
 - Live site: **https://cuewright-six.vercel.app** (Aevum Testnet, test tUSD8 only, no real funds)
 - Try it without a wallet: [/demo](https://cuewright-six.vercel.app/demo) runs a real job from a labelled, server-held test wallet
-- Check a run without trusting us: `make judge-verify RUN_ID=run_ea9d006d6402 CUEWRIGHT_URL=https://cuewright-six.vercel.app`
+- Check a run's payments yourself: `make judge-verify RUN_ID=run_ea9d006d6402 CUEWRIGHT_URL=https://cuewright-six.vercel.app`
 
 | | |
 |---|---|
@@ -373,7 +373,7 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 
 **Transcription accuracy:** on LibriSpeech, with one utterance from each of 73 speakers, the workers' model scores **4.7% WER on test-clean** and **10.2% on test-other**; method, provenance and every utterance are in [docs/quality](docs/quality/README.md). An outside audit measured 12.7% on one complete job's SRT. That figure includes the cue splitting at section boundaries and was scored without spelling out "Mr.".
 
-**Reliability so far:** 4 of 6 published recovery runs finished every segment. The two that didn't (both early on 9 Dec, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 2 min 47 s, 2 min 57 s, 4 min 46 s and 13 min 11 s from start to last payment. The spread comes mostly from how long the hosted CPU workers take and from the assignment's expiry window after a stall. Stalled workers were paid nothing in every run.
+**Reliability so far:** 5 of 7 published recovery runs (9–10 Dec 2026) finished every segment. The two that didn't (both early on 9 Dec, on a Windows PC) expired with 0/5 and 4/5 paid, and their unspent budget was refunded. Finished runs took 2 min 47 s, 2 min 57 s, 3 min 31 s, 4 min 46 s and 13 min 11 s from start to last payment. The spread comes mostly from how long the hosted CPU workers take and from the assignment's expiry window after a stall. Stalled workers were paid nothing in every run.
 
 **Every funded job on the hosted service (9 Dec 2026):** 19 in total. 14 finished every section. 2 were cancelled by their owner, and their finished sections stayed paid. 3 expired: the two early recovery runs above, and one reviewed job that waited for an approval the page couldn't yet give (the approve buttons came in `1a049c5`). Every expired or cancelled job refunded its unspent budget on chain. Five more jobs were quoted but never funded. This count comes from the service's database and is not published per job.
 

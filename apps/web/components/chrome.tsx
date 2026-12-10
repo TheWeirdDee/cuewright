@@ -21,7 +21,7 @@ const FOOT: { title: string; links: { href: string; label: string; external?: bo
     title: "Product",
     links: [
       { href: "/app/jobs/new", label: "Start a job" },
-      { href: "/demo", label: "Watch a live run" },
+      { href: "/demo", label: "Run the live demo" },
       { href: "/evidence", label: "Evidence" },
     ],
   },

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Live demo" };
 const SEE = [
   { t: "A test wallet is funded for you", d: "From Cuewright's demo pool, so you need no wallet and no sign-in." },
   { t: "Two workers bid for each segment", d: "The agent assigns each short segment to a signed quote, with a deadline on Aevum." },
-  { t: "You stall one of them", d: "Its assignment expires on-chain and its late result is refused. Nothing is paid for it." },
+  { t: "We stop one of them on purpose", d: "Its assignment expires on-chain and its late result is refused. Nothing is paid for it." },
   { t: "The other worker is paid instead", d: "Finished segments stay paid. Unused budget returns to the demo pool when the job closes." },
 ];
 

@@ -52,9 +52,9 @@ export default function PreviewPage() {
     <div className="mx-auto max-w-[1180px] px-5 pt-16 pb-24 grid gap-10">
       <div className="max-w-[680px]">
         <p className="text-small text-ink-2">Paid preview · x402</p>
-        <h1 className="text-h1 mt-1">Hear the captions before you buy a job</h1>
+        <h1 className="text-h1 mt-1">Buy a 15-second subtitle preview</h1>
         <p className="text-ink-2 mt-3">
-          Pick up to 15 seconds of a licensed recording. Cuewright transcribes it first, then asks a fixed price over{" "}
+          Needs a wallet with test tUSD8. Pick up to 15 seconds of a sample recording. Cuewright transcribes it first, then asks a fixed price over{" "}
           <a className="underline" href="https://github.com/x402-foundation/x402" target="_blank" rel="noreferrer">x402</a>. You sign one
           tUSD8 transfer for exactly that price to the preview provider, and the captions unlock. Repeating the request never charges twice.
           This is separate from caption jobs and never touches a job&apos;s budget.

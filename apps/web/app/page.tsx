@@ -59,9 +59,12 @@ export default async function Home() {
               Upload a recording
             </Link>
             <Link href="/demo" className="btn btn-secondary">
-              Try with a sample
+              Run the live demo
             </Link>
           </div>
+          <p className="text-[13px] text-ink-3 mt-3 intro" style={{ "--d": "190ms" } as CSS}>
+            Uploading needs an Aevum Testnet wallet and test tUSD8. The demo needs no wallet.
+          </p>
           {run ? (
             <Link
               href="#result"
@@ -165,7 +168,7 @@ export default async function Home() {
           <Reveal className="panel p-8 mt-7">
             <p className="text-ink-2">No live run has finished yet, so there is nothing to show here. Start one and it will appear with its receipts.</p>
             <Link href="/demo" className="btn btn-secondary mt-5">
-              Watch a live run
+              Run the live demo
             </Link>
           </Reveal>
         )}
@@ -198,7 +201,7 @@ export default async function Home() {
         <Reveal>
           <p className="eyebrow">How it works</p>
           <H2 id="how-h" className="mt-3 max-w-[640px]">
-            Three steps, no gas.
+            Three steps. No gas to start.
           </H2>
         </Reveal>
         <ol className="grid md:grid-cols-3 gap-4 mt-8 [&>*]:min-w-0">
@@ -533,7 +536,7 @@ const STEPS = [
 const FACTS = [
   { title: "A cap you sign", body: "The contract holds the total budget and the most any one segment can cost." },
   { title: "No double payment", body: "Each attempt has a nonce. An expired one can never be settled, even if its result arrives late." },
-  { title: "No gas for the buyer", body: "Cuewright's relayer submits the transactions. You sign; you don't need tQDAY." },
+  { title: "No gas to start a job", body: "You sign, and Cuewright's relayer pays to start and run the job. You only need tQDAY to cancel a job or revoke the agent." },
 ];
 
 const FAQ = (runId?: string) => [
@@ -555,7 +558,7 @@ const FAQ = (runId?: string) => [
     a: (
       <p>
         Any browser wallet that can add a custom EVM network, such as MetaMask, Rabby or Coinbase Wallet. Phantom does not support Aevum Testnet.
-        You can also watch a live run without a wallet.
+        You can also run the live demo without a wallet.
       </p>
     ),
   },

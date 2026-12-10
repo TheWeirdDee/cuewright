@@ -25,7 +25,7 @@ export function DemoStart() {
   const router = useRouter();
   const [status, setStatus] = useState<DemoStatus | null>(null);
   const [statusState, setStatusState] = useState<"loading" | "ok" | "error">("loading");
-  const [latest, setLatest] = useState<string | null>(null);
+  const [latest, setLatest] = useState<string | null | undefined>(undefined);
   const [phase, setPhase] = useState<"idle" | "session" | "funding" | "starting">("idle");
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -67,7 +67,7 @@ export function DemoStart() {
   return (
     <div className="mt-8">
       <button className="btn btn-primary w-full sm:w-auto" onClick={() => void run()} disabled={busy || !status?.ready}>
-        Run a live job
+        Run the live demo
       </button>
       <div className="mt-3 min-h-[24px]" aria-live="polite">
         {phase === "session" ? <Spinner label="Creating your test session…" /> : null}
@@ -77,10 +77,14 @@ export function DemoStart() {
       <p className="mt-4">
         {latest ? (
           <Link className="link" href={`/evidence/${latest}`}>
-            Or open the latest finished run
+            Open a completed run instead
           </Link>
+        ) : latest === undefined ? (
+          <span className="text-small text-ink-3">Looking for the latest completed run…</span>
         ) : (
-          <span className="text-small text-ink-2">No finished run has been published yet.</span>
+          <Link className="link" href="/evidence">
+            See past runs instead
+          </Link>
         )}
       </p>
       {error ? (
