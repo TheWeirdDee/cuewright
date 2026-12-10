@@ -6,7 +6,9 @@ import { loadConfig } from "./config.ts";
 import type { Orch } from "./ctx.ts";
 import { tick } from "./dispatch.ts";
 import { applyEffect } from "./effects.ts";
+import { sweepDemoSessions } from "./funding.ts";
 import { drainOutbox } from "./outbox.ts";
+import { sweepRetention } from "./retention.ts";
 
 export function buildOrch(env: NodeJS.ProcessEnv = process.env): Orch {
   const cfg = loadConfig(env);
@@ -58,6 +60,9 @@ async function main() {
   const onFinal = (row: Parameters<typeof applyEffect>[1], receipt: Parameters<typeof applyEffect>[2]) => applyEffect(o, row, receipt);
   const timers = [
     every(500, "outbox", o, () => drainOutbox(o)),
+    every(1000, "media", o, () => drainOutbox(o, 1, "media")),
+    every(60_000, "demo sweep", o, () => sweepDemoSessions(o)),
+    every(10 * 60_000, "retention", o, () => sweepRetention(o)),
     every(o.cfg.TICK_MS, "tick", o, () => tick(o)),
     every(o.cfg.RECONCILE_MS, "reconcile", o, async () => {
       await o.agent.reconcile(onFinal);

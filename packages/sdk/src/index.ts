@@ -121,15 +121,23 @@ export class CuewrightClient {
         throw e;
       }
       const text = await res.text();
-      const json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-      if (res.ok) return ((json as { data?: T }).data ?? json) as T;
+      let json: Record<string, unknown> = {};
+      let readable = true;
+      try {
+        if (text) json = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        readable = false; // a proxy error page, not our API
+      }
+      if (res.ok && readable) return ((json as { data?: T }).data ?? json) as T;
       const err = (json.error ?? {}) as { code?: string; message?: string; retryable?: boolean };
-      const retryable = res.status === 429 || res.status === 503 || Boolean(err.retryable);
+      // A gateway error may hide a request that did run, so only calls that are safe to repeat are retried after one.
+      const repeatable = method === "GET" || Boolean(extra["idempotency-key"]);
+      const retryable = res.status === 429 || res.status === 503 || Boolean(err.retryable) || (repeatable && (res.status === 502 || res.status === 504 || !readable));
       if (retryable && attempt < this.retries) {
         await sleep(Math.min(30, Number(res.headers.get("retry-after") ?? 2 ** attempt)) * 1000);
         continue;
       }
-      throw new CuewrightError(res.status, err.code ?? `HTTP_${res.status}`, err.message ?? res.statusText, retryable, res.headers.get("x-request-id") ?? undefined);
+      throw new CuewrightError(res.status, err.code ?? `HTTP_${res.status}`, err.message ?? (readable ? res.statusText : "The server answered with something other than JSON."), retryable, res.headers.get("x-request-id") ?? undefined);
     }
   }
 

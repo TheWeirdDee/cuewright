@@ -3027,7 +3027,7 @@ export const scopedAccountAbi = [
     "name": "sessions",
     "inputs": [
       {
-        "name": "",
+        "name": "key",
         "type": "address",
         "internalType": "address"
       }

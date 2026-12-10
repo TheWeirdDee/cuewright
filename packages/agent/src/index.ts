@@ -88,7 +88,7 @@ export function rank(candidates: ProviderCandidate[], seg: SegmentContext): Prov
 
 export interface SelectionDecision {
   action: "ASSIGN" | "WAIT_NO_PROVIDER";
-  reasonCode: "CHEAPEST_ELIGIBLE" | "NO_ELIGIBLE_PROVIDER";
+  reasonCode: "CHEAPEST_ELIGIBLE" | "RETRY_AFTER_ALL_FAILED" | "NO_ELIGIBLE_PROVIDER";
   segmentIndex: number;
   chosen: { id: string; priceAtomic: string } | null;
   rejected: { id: string; reason: Rejection }[];
@@ -112,6 +112,25 @@ export function selectProvider(candidates: ProviderCandidate[], seg: SegmentCont
     chosen: { id: top.id, priceAtomic: priceFor(top, seg.durationMs).toString() },
     rejected,
   };
+}
+
+/**
+ * Selection with a second chance. Workers that already failed a segment are skipped while anyone else could still take
+ * it, including someone who is merely busy. Once every usable worker has failed it, they may try again, starting with
+ * the ones that did not make the most recent attempt. The on-chain attempt limit still bounds the total.
+ */
+export function selectWithRetry(candidates: ProviderCandidate[], seg: SegmentContext, b: BudgetContext, lastFailedId?: string): SelectionDecision {
+  const first = selectProvider(candidates, seg, b);
+  if (first.chosen || seg.failedProviderIds.length === 0) return first;
+  const open: SegmentContext = { ...seg, failedProviderIds: [] };
+  const usable = candidates.filter((p) => {
+    const why = eligibility(p, open, b);
+    return why === null || why === "AT_CAPACITY";
+  });
+  if (!usable.length || usable.some((p) => !seg.failedProviderIds.includes(p.id))) return first;
+  const others = usable.filter((p) => p.id !== lastFailedId);
+  const again = selectProvider(others.length ? others : usable, open, b);
+  return again.chosen ? { ...again, reasonCode: "RETRY_AFTER_ALL_FAILED" } : first;
 }
 
 /** Recovery for an attempt whose worker stopped: never start a competing attempt before chain expiry. */

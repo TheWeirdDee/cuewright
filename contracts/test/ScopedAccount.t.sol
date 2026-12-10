@@ -98,10 +98,8 @@ contract ScopedAccountTest is Fixture {
     function test_sessionKeyOpensAJobWithinScope() public {
         bytes32 jobId = keccak256("job-session");
         T.JobMandate memory m = _accountMandate(jobId);
-        bytes32 digest = settlement.mandateDigest(m);
-        // The session key signs the mandate for the account (ERC-1271, 85-byte form).
-        bytes memory mandateSig = abi.encodePacked(session, _sign(sessionPk, digest));
-        bytes memory callData = _fundBatch(m, mandateSig, CAP);
+        // No mandate signature: JobSettlement sees the account itself calling, which is the owner's authorisation.
+        bytes memory callData = _fundBatch(m, hex"", CAP);
         bytes32 h = keccak256(callData);
 
         uint256 vd = _validate(callData, _sessionSig(sessionPk, h), h);
@@ -161,44 +159,53 @@ contract ScopedAccountTest is Fixture {
     // ------------------------------------------------------------ revocation and expiry
 
     function test_revocationIsImmediate() public {
-        bytes32 jobId = keccak256("job-revoked");
-        T.JobMandate memory m = _accountMandate(jobId);
-        bytes memory mandateSig = abi.encodePacked(session, _sign(sessionPk, settlement.mandateDigest(m)));
-        assertEq(account.isValidSignature(settlement.mandateDigest(m), mandateSig), account.isValidSignature.selector);
-
+        bytes memory c = _fundBatch(_accountMandate(keccak256("job-revoked")), hex"", CAP);
         vm.prank(owner);
         account.revokeSession(session);
-
-        bytes memory c = _fundBatch(m, mandateSig, CAP);
         assertEq(_validate(c, _sessionSig(sessionPk, keccak256(c)), keccak256(c)), 1, "UserOp refused");
-        assertEq(account.isValidSignature(settlement.mandateDigest(m), mandateSig), bytes4(0xffffffff), "ERC-1271 refused");
-        // A relayer submitting the revoked key's mandate signature against an existing allowance is refused too.
+        assertFalse(account.sessionActive(session));
+    }
+
+    // ------------------------------------------------------------ session keys never sign for the account (ERC-1271)
+
+    /// tUSD8 takes ERC-1271 signatures for transferWithAuthorization and permit, so an active key that could sign
+    /// arbitrary hashes would drain the account past its limit. Whatever the hash, it must be refused.
+    function testFuzz_activeSessionKeyCannotSignForTheAccount(bytes32 h) public view {
+        bytes memory sig = _sign(sessionPk, h);
+        assertTrue(account.sessionActive(session));
+        assertEq(account.isValidSignature(h, abi.encodePacked(session, sig)), bytes4(0xffffffff));
+        assertEq(account.isValidSignature(h, sig), bytes4(0xffffffff));
+    }
+
+    function test_relayerCannotFundWithASessionSignature() public {
+        T.JobMandate memory m = _accountMandate(keccak256("relayed"));
+        bytes memory sig = abi.encodePacked(session, _sign(sessionPk, settlement.mandateDigest(m)));
         vm.prank(owner);
         account.execute(address(token), 0, abi.encodeWithSignature("approve(address,uint256)", address(settlement), CAP));
         vm.prank(relayer);
         vm.expectRevert(JobSettlement.InvalidSignature.selector);
-        settlement.fundWithAllowance(m, mandateSig);
+        settlement.fundWithAllowance(m, sig);
     }
 
-    function test_relayerFundsWithAnActiveSessionSignature() public {
-        T.JobMandate memory m = _accountMandate(keccak256("relayed"));
-        bytes memory mandateSig = abi.encodePacked(session, _sign(sessionPk, settlement.mandateDigest(m)));
+    /// An allowance the owner granted earlier doesn't let a key escrow more than its own limit.
+    function test_standingAllowanceIsBoundByTheLimit() public {
+        vm.prank(owner);
+        account.execute(address(token), 0, abi.encodeWithSignature("approve(address,uint256)", address(settlement), type(uint256).max));
+        T.JobMandate memory m = _accountMandate(keccak256("standing"));
+        m.cap = uint256(LIMIT) + 1;
         ScopedAccount.Call[] memory calls = new ScopedAccount.Call[](1);
-        calls[0] = ScopedAccount.Call(address(token), 0, abi.encodeWithSignature("approve(address,uint256)", address(settlement), CAP));
+        calls[0] = ScopedAccount.Call(address(settlement), 0, abi.encodeCall(JobSettlement.fundWithAllowance, (m, hex"")));
         bytes memory c = abi.encodeCall(ScopedAccount.executeBatch, (calls));
-        assertEq(_validate(c, _sessionSig(sessionPk, keccak256(c)), keccak256(c)) & 1, 0);
-        _execute(c);
-        vm.prank(relayer);
-        settlement.fundWithAllowance(m, mandateSig);
-        assertEq(token.balanceOf(address(settlement)), CAP);
+        bytes memory sig = _sessionSig(sessionPk, keccak256(c));
+        vm.prank(EP);
+        vm.expectRevert(ScopedAccount.SpendLimit.selector);
+        account.validateUserOp(_op(c, sig), keccak256(c), 0);
     }
 
-    function test_expiredSessionCannotSignMandates() public {
-        T.JobMandate memory m = _accountMandate(keccak256("late"));
-        bytes32 d = settlement.mandateDigest(m);
-        bytes memory sig = abi.encodePacked(session, _sign(sessionPk, d));
-        vm.warp(block.timestamp + 1 hours + 1);
-        assertEq(account.isValidSignature(d, sig), bytes4(0xffffffff));
+    function test_sessionCannotFundAnotherOwnersJob() public {
+        ScopedAccount.Call[] memory calls = new ScopedAccount.Call[](1);
+        calls[0] = ScopedAccount.Call(address(settlement), 0, abi.encodeCall(JobSettlement.fundWithAllowance, (_mandate(keccak256("other")), hex"")));
+        _expectOutOfScope(abi.encodeCall(ScopedAccount.executeBatch, (calls)));
     }
 
     function test_onlyOwnerManagesSessions() public {
@@ -222,4 +229,46 @@ contract ScopedAccountTest is Fixture {
         assertEq(token.balanceOf(address(settlement)), CAP);
     }
 
+    // ------------------------------------------------------------ gas and ownership
+
+    /// A key picks its own gas price, so a leaked one could otherwise bundle its own op and collect the native balance.
+    function testFuzz_sessionCannotSpendTheNativeBalanceOnGas(uint96 missing) public {
+        vm.assume(missing != 0);
+        vm.deal(address(account), type(uint96).max);
+        bytes memory c = _fundBatch(_accountMandate(keccak256("gas")), hex"", CAP);
+        bytes32 h = keccak256(c);
+        vm.prank(EP);
+        assertEq(account.validateUserOp(_op(c, _sessionSig(sessionPk, h)), h, missing), 1);
+        assertEq(address(account).balance, type(uint96).max, "nothing paid");
+        (,,, uint128 spent) = account.sessions(session);
+        assertEq(spent, 0, "no limit used");
+    }
+
+    function test_badOwnerSignaturePaysNoGas() public {
+        vm.deal(address(account), 1 ether);
+        bytes32 h = keccak256("op");
+        vm.prank(EP);
+        assertEq(account.validateUserOp(_op(hex"", _sign(0xBAD, MessageHashUtils.toEthSignedMessageHash(h))), h, 1 ether), 1);
+        assertEq(address(account).balance, 1 ether);
+    }
+
+    function test_ownerPaysGasFromTheNativeBalance() public {
+        vm.deal(address(account), 1 ether);
+        bytes32 h = keccak256("op");
+        vm.prank(EP);
+        assertEq(account.validateUserOp(_op(hex"", _ownerSig(h)), h, 0.4 ether), 0);
+        assertEq(EP.balance, 0.4 ether);
+    }
+
+    function test_changingTheOwnerRevokesEverySessionKey() public {
+        address next = makeAddr("next-owner");
+        vm.prank(owner);
+        account.setOwner(next);
+        assertFalse(account.sessionActive(session));
+        bytes memory c = _fundBatch(_accountMandate(keccak256("old-key")), hex"", CAP);
+        assertEq(_validate(c, _sessionSig(sessionPk, keccak256(c)), keccak256(c)), 1);
+        vm.prank(next);
+        account.grantSession(session, uint48(block.timestamp + 1 hours), LIMIT);
+        assertTrue(account.sessionActive(session));
+    }
 }

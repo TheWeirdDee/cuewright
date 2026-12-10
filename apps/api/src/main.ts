@@ -48,7 +48,7 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
       // Never log credentials, cookies, signatures or raw bodies.
       redact: ["req.headers.authorization", "req.headers.cookie", "req.headers[\"x-csrf-token\"]", "res.headers[\"set-cookie\"]"],
     },
-    trustProxy: cfg.APP_ENV === "hosted",
+    trustProxy: (cfg.TRUST_PROXY ?? cfg.APP_ENV === "hosted") as boolean,
     bodyLimit: 1_048_576,
     disableRequestLogging: true,
     genReqId: () => `req_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
@@ -105,6 +105,8 @@ export async function buildApp(cfg: Config, deps?: Partial<Ctx>): Promise<{ app:
       const fields = err.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
       return reply.code(422).send({ error: { code: "VALIDATION_FAILED", message: "Some fields are invalid.", retryable: false, details: { fields } }, requestId: req.id });
     }
+    // A malformed id in the URL can't match anything.
+    if ((err as { code?: string }).code === "22P02") return reply.code(404).send(new AppError("NOT_FOUND", "Not found.").toJSON(req.id));
     const e = err as { statusCode?: number; code?: string; message?: string };
     if (e.statusCode === 413 || e.code === "FST_ERR_CTP_BODY_TOO_LARGE" || e.message === "PAYLOAD_TOO_LARGE") {
       return reply.code(413).send(new AppError("PAYLOAD_TOO_LARGE", "This file is too large.").toJSON(req.id));

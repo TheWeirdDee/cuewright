@@ -1,34 +1,25 @@
-import { formatTusd8 } from "@cuewright/shared";
-import { assemble } from "./artifacts.ts";
 import { emit, type Orch } from "./ctx.ts";
-import { recordWorkerFeedback } from "./reputation.ts";
-
-const CANCELLED = "1"; // JobSettlement.CloseReason.Cancelled
+import { finalizeJob, OUTCOME_BY_REASON } from "./lifecycle.ts";
 
 /**
- * Follow actions the owner takes directly on Aevum. The contract already enforces them: after `revoke` the
- * agent can no longer assign or settle, and `cancel` closes the job and refunds the owner. This only brings
- * the app in line with the chain (read from the indexer's projection) so nothing keeps retrying.
- * Returns true when the job is finished and needs no further scheduling.
+ * Follow what happens to a job directly on Aevum. The contract already enforces it: after `revoke` the agent can no
+ * longer assign or settle, and once the job is closed (the owner's cancel, anyone's expiry after the deadline, or our
+ * own close) nothing more can be paid. This only brings the app in line with the chain, read from the indexer's
+ * projection, so nothing keeps retrying. Returns true when the job needs no further scheduling.
  */
 export async function followOwnerActions(o: Orch, job: { id: string; chain_job_id: string; status: string }): Promise<boolean> {
-  const [cj] = await o.sql<{ state: string; paid: string; refunded: string; close_tx: string | null; close_reason: string | null }[]>`
-    select state, paid::text, refunded::text, close_tx, close_reason from chain_jobs where chain_job_id = ${job.chain_job_id}`;
+  const [cj] = await o.sql<{ state: string; close_tx: string | null; close_reason: string | null }[]>`
+    select state, close_tx, close_reason from chain_jobs where chain_job_id = ${job.chain_job_id}`;
   if (!cj) return false;
 
-  if (cj.state === "CLOSED" && cj.close_reason === CANCELLED) {
-    const upd = await o.sql`update jobs set status = 'CANCELLED', close_reason = 'cancelled', version = version + 1
-      where id = ${job.id} and status not in ('COMPLETE', 'EXPIRED', 'CANCELLED') returning id`;
-    if (upd.length) {
-      await o.sql`update assignments set state = 'EXPIRED', updated_at = now() where job_id = ${job.id} and state in ('ASSIGNED', 'CLAIMED', 'DELIVERED')`;
-      await assemble(o, job.id, true);
-      await emit(o, job.id, "job.cancelled", `You cancelled this job on Aevum. ${formatTusd8(BigInt(cj.paid))} stays paid for accepted segments; ${formatTusd8(BigInt(cj.refunded))} was returned to you.`, {
-        txHash: cj.close_tx,
-        actor: "owner",
-        data: { paidAtomic: cj.paid, refundAtomic: cj.refunded },
-      });
-      await recordWorkerFeedback(o, job.id, o.cfg.APP_URL).catch((e) => o.log("feedback not recorded", { jobId: job.id, err: e instanceof Error ? e.message : String(e) }));
+  if (cj.state === "CLOSED") {
+    const outcome = OUTCOME_BY_REASON[cj.close_reason ?? ""] ?? "EXPIRED";
+    if (outcome === "COMPLETE") {
+      // Closed as complete: wait until every payment's effect is recorded here, so the subtitles include every section.
+      const [c] = await o.sql<{ open: number }[]>`select count(*)::int as open from segments where job_id = ${job.id} and state <> 'SETTLED'`;
+      if (c && c.open > 0) return false;
     }
+    await finalizeJob(o, job.id, outcome, cj.close_tx);
     return true;
   }
 

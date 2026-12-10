@@ -7,9 +7,9 @@ import {
   type ProviderLeaf,
   type SegmentLeaf,
 } from "@cuewright/aevum";
-import { planRecovery, priceFor, selectProvider, type ProviderCandidate } from "@cuewright/agent";
+import { planRecovery, priceFor, selectWithRetry, type ProviderCandidate } from "@cuewright/agent";
 import { formatTusd8 } from "@cuewright/shared";
-import { emit, enqueue, rangeOf, type Orch } from "./ctx.ts";
+import { emit, rangeOf, requeue, type Orch } from "./ctx.ts";
 import { followOwnerActions } from "./owner.ts";
 
 interface JobRow {
@@ -128,8 +128,10 @@ async function dispatch(o: Orch, job: JobRow) {
 
   const provs = await o.sql<
     { id: string; slug: string; display_name: string; active: boolean; paused: boolean; last_heartbeat_at: Date | null; capacity: number; languages: string[]; price_atomic_per_min: string; min_atomic: string; model_id: string; model_revision: string; load: number; completed: number; attempted: number }[]
-  >`select p.*, (select count(*)::int from assignments a where a.provider_id = p.id and a.state = any(${IN_FLIGHT}))
-        + (select count(*)::int from quote_requests q where q.provider_id = p.id and q.state in ('OPEN', 'SIGNED')
+  >`select p.*, (select count(*)::int from assignments a join jobs j on j.id = a.job_id and j.status in ('ACTIVE', 'REVIEW_REQUIRED', 'PAUSED')
+            where a.provider_id = p.id and a.state = any(${IN_FLIGHT}))
+        + (select count(*)::int from quote_requests q join jobs j on j.id = q.job_id and j.status in ('ACTIVE', 'REVIEW_REQUIRED', 'PAUSED')
+            where q.provider_id = p.id and q.state in ('OPEN', 'SIGNED')
             and not exists (select 1 from assignments a2 where a2.quote_request_id = q.id)) as load,
       (select count(*)::int from assignments a where a.provider_id = p.id and a.state = 'ACCEPTED') as completed,
       (select count(*)::int from assignments a where a.provider_id = p.id and a.state in ('ACCEPTED', 'EXPIRED', 'REJECTED', 'RELEASED')) as attempted
@@ -138,9 +140,13 @@ async function dispatch(o: Orch, job: JobRow) {
 
   for (const seg of segs) {
     const failed = await o.sql<{ provider_id: string }[]>`
-      select distinct provider_id from assignments where segment_id = ${seg.id} and state in ('EXPIRED', 'REJECTED', 'RELEASED', 'FAILED')`;
-    const failedIds = failed.map((f) => f.provider_id);
-    const candidates: ProviderCandidate[] = provs.map((p) => ({
+      select provider_id from assignments where segment_id = ${seg.id} and state in ('EXPIRED', 'REJECTED', 'RELEASED', 'FAILED') order by attempt_nonce desc`;
+    const failedIds = [...new Set(failed.map((f) => f.provider_id))];
+    // Aevum refused this worker's assignment a moment ago: give it a minute before asking again.
+    const coolingOff = new Set(
+      (await o.sql<{ provider_id: string }[]>`select provider_id from quote_requests where segment_id = ${seg.id} and state = 'DECLINED' and created_at > now() - interval '60 seconds'`).map((r) => r.provider_id),
+    );
+    const candidates: ProviderCandidate[] = provs.filter((p) => !coolingOff.has(p.id)).map((p) => ({
       id: p.id,
       slug: p.slug,
       displayName: p.display_name,
@@ -155,10 +161,11 @@ async function dispatch(o: Orch, job: JobRow) {
       completed: p.completed,
       attempted: p.attempted,
     }));
-    const decision = selectProvider(
+    const decision = selectWithRetry(
       candidates,
       { index: seg.idx, durationMs: seg.duration_ms, maxAtomic: BigInt(seg.max_atomic), failedProviderIds: failedIds },
       { freeAtomic: free, maxSegmentAtomic: BigInt(job.max_segment_atomic), language: job.language, allowedProviderIds: job.provider_ids, now: new Date() },
+      failedIds[0],
     );
     let chosen = decision.chosen;
     // Demo recovery scenario: a segment's first attempt goes to the designated demo provider whenever that provider
@@ -185,7 +192,7 @@ async function dispatch(o: Orch, job: JobRow) {
     if (onChain.state !== 0) continue; // still Reserved or already Settled on chain
     if (onChain.attempts >= job.max_attempts) {
       await o.sql`update segments set state = 'UNRESOLVED', updated_at = now() where id = ${seg.id}`;
-      await emit(o, job.id, "segment.unresolved", "The remaining budget or deadline cannot cover a replacement. Your completed segments are preserved.", { segmentIdx: seg.idx });
+      await emit(o, job.id, "segment.unresolved", `${rangeOf(seg)} used all ${job.max_attempts} attempts without an accepted result. Accepted sections are kept. You can cancel the job to get the unused budget back now, or it returns at the deadline.`, { segmentIdx: seg.idx });
       continue;
     }
     const nonce = onChain.nonce + 1n;
@@ -350,8 +357,14 @@ async function recover(o: Orch, job: JobRow) {
     if (nowSec < Number(a.chain_deadline) + 3) continue; // let the chain clock pass the deadline
     const key = `expire:${job.chain_job_id}:${a.idx}:${a.attempt_nonce}`;
     let intent = await o.relayer.get(key);
-    if (intent?.status === "REVERTED" && intent.revert_reason?.includes("TooEarly")) {
-      await o.relayer.forgetPreflightRevert(key);
+    if (intent?.status === "REVERTED") {
+      const onChain = await chainSegment(o, job.chain_job_id, a.idx);
+      if (onChain.state !== 1 || onChain.nonce !== a.attempt_nonce) {
+        await reconcileSegment(o, job, a.idx, a.id, intent.revert_reason);
+        continue;
+      }
+      // Still reserved on Aevum, so the expiry simply came too early or hit a hiccup: set it aside and try again.
+      if (!(await o.relayer.archiveReverted(key, 20))) continue;
       intent = undefined;
     }
     if (!intent) {
@@ -400,8 +413,8 @@ async function maybeComplete(o: Orch, job: JobRow) {
   const [c] = await o.sql<{ total: number; settled: number; unresolved: number }[]>`
     select count(*)::int as total, count(*) filter (where state = 'SETTLED')::int as settled, count(*) filter (where state = 'UNRESOLVED')::int as unresolved
     from segments where job_id = ${job.id}`;
-  if (c && c.total > 0 && c.settled === c.total) await enqueue(o, "job.complete", `job.complete:${job.id}`, { jobId: job.id });
-  else if (Date.now() >= job.deadline_at.getTime() + 5_000) await enqueue(o, "job.expire", `job.expire:${job.id}`, { jobId: job.id });
+  if (c && c.total > 0 && c.settled === c.total) await requeue(o, "job.complete", `job.complete:${job.id}`, { jobId: job.id });
+  else if (Date.now() >= job.deadline_at.getTime() + 5_000) await requeue(o, "job.expire", `job.expire:${job.id}`, { jobId: job.id });
 }
 
 export const paidMessage = (amount: bigint, provider: string, range: string) => `${formatTusd8(amount)} paid to ${provider} for ${range}.`;

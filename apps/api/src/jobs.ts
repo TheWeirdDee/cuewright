@@ -48,13 +48,17 @@ export interface ProviderRow {
   languages: string[];
 }
 
+/**
+ * The acceptance rules the buyer signs: their hash is in the mandate, in every segment leaf and in every acceptance.
+ * The verifier reads its thresholds from this document and refuses to sign if it doesn't hash to the signed value.
+ */
 export const policyFor = (profile: "standard" | "reviewed", assignmentTtlSec: number) => ({
-  version: "cuewright.policy.v1",
+  version: "cuewright.policy.v2",
   profile,
   verifier: "independent faster-whisper tiny re-transcription",
-  maxDisagreement: 0.25,
-  minSpeechCoverage: 0.85,
-  minMeanConfidence: 0.7,
+  acceptMaxWer: 0.35,
+  rejectMinWer: 0.75,
+  maxCharsPerSec: 35,
   assignmentTtlSec,
 });
 
@@ -160,7 +164,7 @@ export async function createJob(ctx: Ctx, input: CreateJobInput) {
     jobDeadline: BigInt(deadline),
     sessionExpiry: BigInt(deadline - 300),
     fundingNonce: randomBytes32(),
-    mandateExpiry: BigInt(now + 15 * 60),
+    mandateExpiry: BigInt(now + MANDATE_TTL_SEC),
   };
 
   return ctx.sql.begin(async (tx) => {
@@ -215,6 +219,27 @@ export const deserializeMandate = (j: Record<string, unknown>): JobMandate => ({
   fundingNonce: j.fundingNonce as Hex,
   mandateExpiry: BigInt(j.mandateExpiry as string),
 });
+
+const MANDATE_TTL_SEC = 15 * 60;
+
+/**
+ * A plan's prices and signatures are valid for 15 minutes. If the owner comes back later (an agent drafted it, or
+ * funding failed once), give the same plan new dates and a new funding nonce: the cap, sections, workers and policy
+ * don't change. Only an unfunded plan is refreshed, and only when the old dates have run out or are about to.
+ */
+export async function refreshMandate(ctx: Ctx, jobId: string, mandate: JobMandate): Promise<JobMandate> {
+  const now = Math.floor(Date.now() / 1000);
+  if (Number(mandate.mandateExpiry) > now + 120) return mandate;
+  const plannedAt = Number(mandate.mandateExpiry) - MANDATE_TTL_SEC;
+  const deadline = now + (Number(mandate.jobDeadline) - plannedAt);
+  const next: JobMandate = { ...mandate, jobDeadline: BigInt(deadline), sessionExpiry: BigInt(deadline - 300), mandateExpiry: BigInt(now + MANDATE_TTL_SEC), fundingNonce: randomBytes32() };
+  const upd = await ctx.sql`update jobs set mandate_json = ${ctx.sql.json(serializeMandate(next))}, funding_nonce = ${next.fundingNonce},
+      deadline_at = ${new Date(deadline * 1000)}, session_expiry_at = ${new Date((deadline - 300) * 1000)}, version = version + 1
+    where id = ${jobId} and status = 'QUOTED' and mandate_json->>'fundingNonce' = ${mandate.fundingNonce} returning id`;
+  if (upd.length) return next;
+  const [row] = await ctx.sql<{ mandate_json: Record<string, unknown> }[]>`select mandate_json from jobs where id = ${jobId}`;
+  return row ? deserializeMandate(row.mandate_json) : mandate;
+}
 
 /** The two signatures gasless funding needs, as exact EIP-712 payloads plus plain-language display values. */
 export function fundingIntent(ctx: Ctx, mandate: JobMandate, display: { fileName: string; providers: string[]; segments: number }) {

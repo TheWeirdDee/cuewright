@@ -13,6 +13,10 @@ const EVENT_TONE: Record<string, "paid" | "hold" | "fail" | "work" | "idle"> = {
   "segment.settled": "paid",
   "job.completed": "paid",
   "job.funded": "work",
+  "job.paused": "hold",
+  "job.resumed": "work",
+  "assignment.refused": "hold",
+  "segment.unresolved": "fail",
   "assignment.stalled": "hold",
   "demo.interrupt": "hold",
   "segment.review_required": "hold",
@@ -187,7 +191,7 @@ export function JobView({
             ) : null}
           </section>
 
-          {ownerControls && ["COMPLETE", "EXPIRED", "CANCELLED"].includes(job.status) ? <DeleteData job={job} /> : null}
+          {ownerControls && ["COMPLETE", "EXPIRED", "CANCELLED", "QUOTED"].includes(job.status) ? <DeleteData job={job} /> : null}
 
           <section className="panel p-5" aria-labelledby="events-h">
             <div className="flex items-baseline justify-between gap-3 mb-2">
@@ -227,7 +231,7 @@ export function JobView({
   );
 }
 
-/** The owner deletes the recording and everything made from it, once the job has closed. */
+/** The owner deletes the recording and everything made from it, before funding or once the job has closed. */
 function DeleteData({ job }: { job: JobSnapshot }) {
   const qc = useQueryClient();
   const [step, setStep] = useState<"idle" | "confirm" | "busy" | "done">(job.title === "Deleted recording" ? "done" : "idle");
@@ -260,6 +264,12 @@ function DeleteData({ job }: { job: JobSnapshot }) {
             Delete the recording, its section clips, every worker&apos;s transcript and the subtitle files. Payment receipts stay on Aevum. This
             can&apos;t be undone, so download the subtitles first if you need them.
           </p>
+          {job.retentionAt ? (
+            <p className="text-small text-ink-2 mt-2">
+              Otherwise Cuewright deletes them automatically on {new Date(job.retentionAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+              {["COMPLETE", "EXPIRED", "CANCELLED", "QUOTED"].includes(job.status) ? "" : ", or once the job closes"}.
+            </p>
+          ) : null}
           {err ? <p className="text-small text-fail mt-2">{err}</p> : null}
           {step === "idle" ? (
             <button className="btn btn-secondary h-10 mt-3" onClick={() => setStep("confirm")}>
@@ -313,7 +323,7 @@ function Tile({ k, v, sub }: { k: string; v: string; sub?: React.ReactNode }) {
   return (
     <div className="panel p-4 min-w-0">
       <dt className="text-[12px] text-ink-3">{k}</dt>
-      <dd className="mono text-[22px] leading-7 mt-1 truncate">{v}</dd>
+      <dd className="mono text-[17px] sm:text-[22px] leading-7 mt-1 tracking-tight break-words">{v}</dd>
       {sub ? <dd className="text-[12px] mt-1.5">{sub}</dd> : null}
     </div>
   );

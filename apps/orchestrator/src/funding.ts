@@ -3,7 +3,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { erc20Abi, jobSettlementAbi, TUSD8_EIP712, transferWithAuthorizationTypes, type JobMandate } from "@cuewright/aevum";
 import type { IntentRow } from "@cuewright/settlement";
 import { formatTusd8 } from "@cuewright/shared";
-import { decrypt, emit, type Orch } from "./ctx.ts";
+import { decrypt, emit, requeue, type Orch } from "./ctx.ts";
 
 export const mandateFromJson = (j: Record<string, unknown>): JobMandate => ({
   jobId: j.jobId as Hex,
@@ -89,7 +89,8 @@ export async function returnDemoFunds(o: Orch, sessionId: string): Promise<Inten
     select id, wallet_address, wallet_key_enc, status from demo_sessions where id = ${sessionId}`;
   if (!s || !o.pool || !["RUNNING", "READY", "RETURNING"].includes(s.status)) return null;
   const existing = await o.relayer.get(`demo.return:${s.id}`);
-  if (existing) return existing;
+  if (existing && existing.status !== "REVERTED") return existing;
+  if (existing) await o.relayer.archiveReverted(`demo.return:${s.id}`);
   const balance = await tokenBalance(o, s.wallet_address as Hex);
   if (balance === 0n) {
     await o.sql`update demo_sessions set status = 'CLOSED' where id = ${s.id}`;
@@ -103,7 +104,23 @@ export async function returnDemoFunds(o: Orch, sessionId: string): Promise<Inten
 
 export const fundedMessage = (cap: bigint) => `Job funded with ${formatTusd8(cap)}. Cuewright can now commission work within your approved limits.`;
 
-export async function onFundFailed(o: Orch, jobId: string, reason: string | null) {
-  await o.sql`update jobs set status = 'QUOTED', version = version + 1 where id = ${jobId} and status = 'FUNDING_PENDING'`;
+export async function onFundFailed(o: Orch, jobId: string, chainJobId: string, reason: string | null) {
+  // Free the funding key first, so the owner's next approval sends a new transaction instead of finding this one.
+  await o.relayer.archiveReverted(`fund:${chainJobId}`);
+  const upd = await o.sql`update jobs set status = 'QUOTED', version = version + 1 where id = ${jobId} and status = 'FUNDING_PENDING' returning id`;
+  if (!upd.length) return;
   await emit(o, jobId, "job.funding_failed", `Funding didn't go through (${reason ?? "reverted"}). Nothing was spent. Approve the job again to retry.`);
+}
+
+/**
+ * Return tUSD8 left in expired demo wallets: sessions funded but never run, or whose return failed the first time.
+ * A session still paying for an open job is left alone until that job closes.
+ */
+export async function sweepDemoSessions(o: Orch): Promise<number> {
+  const rows = await o.sql<{ id: string }[]>`
+    select d.id from demo_sessions d where d.expires_at < now() and d.status in ('READY', 'RUNNING', 'RETURNING')
+      and not exists (select 1 from jobs j where j.demo_session_id = d.id and j.status in ('FUNDING_PENDING', 'FUNDED', 'ACTIVE', 'PAUSED', 'REVIEW_REQUIRED'))
+    order by d.expires_at limit 20`;
+  for (const r of rows) await requeue(o, "demo.return", `demo.return:${r.id}`, { demoSessionId: r.id });
+  return rows.length;
 }

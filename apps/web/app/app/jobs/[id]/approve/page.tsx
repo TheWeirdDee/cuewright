@@ -70,14 +70,23 @@ function Body({ id }: { id: string }) {
     if (!intent.data) return;
     setError(null);
     try {
+      // An approval is valid for 15 minutes. If this page has been open longer, get fresh dates before signing; the
+      // budget, workers and sections stay the same.
+      let payload = intent.data;
+      if (Number(payload.mandate.message.mandateExpiry) * 1000 < Date.now() + 90_000) {
+        setStep("Refreshing this approval…");
+        const fresh = await intent.refetch();
+        if (!fresh.data) throw fresh.error ?? new Error("We couldn't refresh this approval. Try again.");
+        payload = fresh.data;
+      }
       if (chainId !== aevum.id) {
         setStep("Switch to Aevum Testnet to continue.");
         await switchChainAsync({ chainId: aevum.id });
       }
       setStep("Sign 1 of 2: the spending limits for this job.");
-      const ownerSignature = await sign(intent.data.mandate);
+      const ownerSignature = await sign(payload.mandate);
       setStep("Sign 2 of 2: the tUSD8 transfer into escrow.");
-      const tokenSignature = await sign(intent.data.tokenAuthorization);
+      const tokenSignature = await sign(payload.tokenAuthorization);
       setStep("Sending to the relayer…");
       await api(`/v1/jobs/${id}/fund`, { method: "POST", idempotencyKey: key(), json: { ownerSignature, tokenSignature } });
       router.push(`/app/jobs/${id}`);
@@ -133,9 +142,9 @@ function Body({ id }: { id: string }) {
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[180px_1fr] gap-4 px-5 py-3 text-small">
+    <div className="grid sm:grid-cols-[180px_1fr] gap-x-4 gap-y-0.5 px-5 py-3 text-small">
       <dt className="text-ink-2">{k}</dt>
-      <dd>{v}</dd>
+      <dd className="min-w-0 break-words">{v}</dd>
     </div>
   );
 }

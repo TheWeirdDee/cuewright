@@ -6,24 +6,30 @@ import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/Messa
 import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
 import {IEntryPointV07, PackedUserOperation} from "./IEntryPointV07.sol";
 import {JobSettlement} from "../JobSettlement.sol";
+import {CuewrightTypes as T} from "../CuewrightTypes.sol";
 
 /// @title ScopedAccount
 /// @notice A minimal ERC-4337 v0.7 smart account for a Cuewright buyer, with scoped session keys.
 ///
 /// The owner (an EOA) has full control. The owner can grant a session key that may, until it expires and only
 /// through the EntryPoint:
-///   - approve the configured token (tUSD8) to the configured JobSettlement, counting every approval against a
-///     lifetime spending limit;
-///   - call JobSettlement.fundWithAllowance, revoke or cancel;
-/// and nothing else: no other target, no other selector, no native value, no arbitrary execute. When the account
-/// itself calls fundWithAllowance, JobSettlement takes the call as the owner's authorisation, so a session UserOp can
-/// open a job with no further signature. A session key can also sign job mandates for this account (ERC-1271) while
-/// it is active, so a relayer can fund against an allowance the key approved. Either way the tokens it can commit
-/// are bounded by the spending limit on approvals. The owner revokes a session key with one transaction, effective
-/// immediately for both UserOps and ERC-1271.
+///   - approve the configured token (tUSD8) to the configured JobSettlement;
+///   - call JobSettlement.fundWithAllowance for a job this account owns, or revoke or cancel;
+/// and nothing else: no other target, no other selector, no native value, no arbitrary execute. Each UserOp counts the
+/// larger of what it approves and what it escrows against the key's lifetime spending limit, so a standing allowance
+/// the owner left behind can't be spent past the limit either. When the account itself calls fundWithAllowance,
+/// JobSettlement takes the call as the owner's authorisation, so a session UserOp opens a job with no further signature.
 ///
-/// Signatures: owner UserOps carry a 65-byte signature over the EIP-191 hash of userOpHash. Session UserOps and
-/// session ERC-1271 signatures carry `abi.encodePacked(sessionKey, sig65)` (85 bytes).
+/// A session key can NOT sign for the account through ERC-1271. ERC-1271 sees only a hash, so it can't tell a job
+/// mandate from a token transfer: tUSD8 accepts contract signatures for transferWithAuthorization and permit, and a key
+/// allowed to sign arbitrary hashes could move the whole balance past its limit. Only the owner signs.
+/// The owner revokes a session key with one transaction, effective immediately. Changing the owner revokes every key.
+///
+/// A session UserOp's gas comes only from the account's EntryPoint deposit, never from its native balance. A key sets
+/// its own gas price, so the deposit is the most a leaked key can burn in gas: keep it small.
+///
+/// Signatures: owner UserOps carry a 65-byte signature over the EIP-191 hash of userOpHash. Session UserOps carry
+/// `abi.encodePacked(sessionKey, sig65)` (85 bytes).
 contract ScopedAccount is IERC1271 {
     using ECDSA for bytes32;
 
@@ -44,7 +50,9 @@ contract ScopedAccount is IERC1271 {
     address public immutable token;
     address public immutable settlement;
     address public owner;
-    mapping(address => Session) public sessions;
+    /// @dev Keyed by a generation that changes with the owner, so a new owner never inherits the old owner's keys.
+    mapping(uint256 => mapping(address => Session)) private _sessions;
+    uint256 private _generation;
 
     uint256 private constant SIG_FAILED = 1;
     bytes4 private constant APPROVE = 0x095ea7b3; // approve(address,uint256)
@@ -85,12 +93,12 @@ contract ScopedAccount is IERC1271 {
 
     function grantSession(address key, uint48 validUntil, uint128 spendLimit) external onlyOwnerOrSelf {
         if (key == address(0) || key == owner || validUntil <= block.timestamp) revert BadSession();
-        sessions[key] = Session({validUntil: validUntil, revoked: false, spendLimit: spendLimit, spent: 0});
+        _sessions[_generation][key] = Session({validUntil: validUntil, revoked: false, spendLimit: spendLimit, spent: 0});
         emit SessionGranted(key, validUntil, spendLimit);
     }
 
     function revokeSession(address key) external onlyOwnerOrSelf {
-        sessions[key].revoked = true;
+        _sessions[_generation][key].revoked = true;
         emit SessionRevoked(key);
     }
 
@@ -98,10 +106,20 @@ contract ScopedAccount is IERC1271 {
         if (next == address(0)) revert NotAuthorized();
         emit OwnerChanged(owner, next);
         owner = next;
+        ++_generation;
+    }
+
+    function sessions(address key)
+        external
+        view
+        returns (uint48 validUntil, bool revoked, uint128 spendLimit, uint128 spent)
+    {
+        Session storage s = _sessions[_generation][key];
+        return (s.validUntil, s.revoked, s.spendLimit, s.spent);
     }
 
     function sessionActive(address key) public view returns (bool) {
-        Session storage s = sessions[key];
+        Session storage s = _sessions[_generation][key];
         return s.validUntil > block.timestamp && !s.revoked;
     }
 
@@ -132,23 +150,27 @@ contract ScopedAccount is IERC1271 {
         returns (uint256 validationData)
     {
         if (msg.sender != address(entryPoint)) revert NotAuthorized();
-        validationData = _validate(op, userOpHash);
+        validationData = _validate(op, userOpHash, missingAccountFunds);
+        if (validationData == SIG_FAILED) return SIG_FAILED;
         if (missingAccountFunds != 0) {
             (bool ok,) = payable(msg.sender).call{value: missingAccountFunds}("");
             (ok);
         }
     }
 
-    function _validate(PackedUserOperation calldata op, bytes32 userOpHash) private returns (uint256) {
+    function _validate(PackedUserOperation calldata op, bytes32 userOpHash, uint256 missingAccountFunds)
+        private
+        returns (uint256)
+    {
         bytes32 digest = MessageHashUtils.toEthSignedMessageHash(userOpHash);
         bytes calldata sig = op.signature;
         if (sig.length == 65) {
             (address rec, ECDSA.RecoverError err,) = digest.tryRecover(sig);
             return (err == ECDSA.RecoverError.NoError && rec == owner) ? 0 : SIG_FAILED;
         }
-        if (sig.length != 85) return SIG_FAILED;
+        if (sig.length != 85 || missingAccountFunds != 0) return SIG_FAILED;
         address key = address(bytes20(sig[:20]));
-        Session storage s = sessions[key];
+        Session storage s = _sessions[_generation][key];
         if (s.validUntil == 0 || s.revoked) return SIG_FAILED;
         (address signer, ECDSA.RecoverError e2,) = digest.tryRecover(sig[20:]);
         if (e2 != ECDSA.RecoverError.NoError || signer != key) return SIG_FAILED;
@@ -163,8 +185,11 @@ contract ScopedAccount is IERC1271 {
         return uint256(s.validUntil) << 160;
     }
 
-    /// @dev Returns the total token amount approved by the batch. Reverts if any call is out of scope.
-    function _checkScope(bytes calldata callData) private view returns (uint128 total) {
+    /// @dev Returns what the batch commits: the larger of the amounts it approves and the job caps it escrows.
+    /// Reverts if any call is out of scope.
+    function _checkScope(bytes calldata callData) private view returns (uint128) {
+        uint256 approved;
+        uint256 escrowed;
         if (callData.length < 4 || bytes4(callData[:4]) != this.executeBatch.selector) revert OutOfScope();
         Call[] memory calls = abi.decode(callData[4:], (Call[]));
         for (uint256 i; i < calls.length; ++i) {
@@ -174,13 +199,20 @@ contract ScopedAccount is IERC1271 {
             if (c.target == token && sel == APPROVE) {
                 (address spender, uint256 amount) = abi.decode(_slice4(c.data), (address, uint256));
                 if (spender != settlement || amount > type(uint128).max) revert OutOfScope();
-                total += uint128(amount);
-            } else if (c.target == settlement && (sel == FUND_WITH_ALLOWANCE || sel == REVOKE || sel == CANCEL)) {
+                approved += amount;
+            } else if (c.target == settlement && sel == FUND_WITH_ALLOWANCE) {
+                (T.JobMandate memory m,) = abi.decode(_slice4(c.data), (T.JobMandate, bytes));
+                if (m.owner != address(this)) revert OutOfScope();
+                escrowed += m.cap;
+            } else if (c.target == settlement && (sel == REVOKE || sel == CANCEL)) {
                 // in scope
             } else {
                 revert OutOfScope();
             }
         }
+        uint256 total = approved > escrowed ? approved : escrowed;
+        if (total > type(uint128).max) revert OutOfScope();
+        return uint128(total);
     }
 
     function _slice4(bytes memory data) private pure returns (bytes memory out) {
@@ -190,18 +222,11 @@ contract ScopedAccount is IERC1271 {
 
     // ------------------------------------------------------------------ ERC-1271
 
+    /// @notice Owner signatures only; see the contract notes on why session keys are refused here.
     function isValidSignature(bytes32 hash, bytes calldata sig) external view returns (bytes4) {
-        if (sig.length == 65) {
-            (address rec, ECDSA.RecoverError err,) = hash.tryRecover(sig);
-            return (err == ECDSA.RecoverError.NoError && rec == owner) ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
-        }
-        if (sig.length == 85) {
-            address key = address(bytes20(sig[:20]));
-            if (!sessionActive(key)) return 0xffffffff;
-            (address rec, ECDSA.RecoverError err,) = hash.tryRecover(sig[20:]);
-            return (err == ECDSA.RecoverError.NoError && rec == key) ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
-        }
-        return 0xffffffff;
+        if (sig.length != 65) return 0xffffffff;
+        (address rec, ECDSA.RecoverError err,) = hash.tryRecover(sig);
+        return (err == ECDSA.RecoverError.NoError && rec == owner) ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
     }
 
     // ------------------------------------------------------------------ gas deposit

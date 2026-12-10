@@ -160,6 +160,8 @@ def process(src: Path, out_dir: Path, track: int | None = None) -> dict:
     pcm, info = decode(src, track)
     n = int(pcm.shape[0])
     speech = speech_intervals(pcm)
+    if not speech:
+        raise MediaError("NO_SPEECH", "No speech was detected in this recording.")
     cuts = plan_cuts(n, speech)
     ctx = CONTEXT_MS * SAMPLE_RATE // 1000
     segments: list[Segment] = []

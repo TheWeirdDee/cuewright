@@ -108,43 +108,52 @@ export function registerDemoRoutes(app: FastifyInstance, ctx: Ctx) {
       select id, slug, display_name from providers where active and not paused and slug in ('cuewright-a', 'cuewright-b') order by slug`;
     if (providers.length < 2) throw new AppError("NO_PROVIDER", "Both demo providers must be online for a recovery run.");
 
-    const mediaId = await importSample(ctx, s.workspace_id, u.userId, samples[0].id);
-    const plan = await createJob(ctx, {
-      workspaceId: s.workspace_id,
-      userId: u.userId,
-      mediaId,
-      ownerWallet: s.wallet_address,
-      language: "en",
-      profile: "standard",
-      capAtomic: BigInt(s.cap_atomic),
-      providerIds: providers.map((p) => p.id),
-      assignmentTtlSec: ctx.cfg.DEMO_ASSIGNMENT_TTL_SEC,
-      deadlineMinutes: 30,
-      demoSessionId: s.id,
-    });
-    // Recovery scenario: after Worker A has been paid for one segment, it is told to stop answering on the next segment
-    // it starts (a controlled interruption of our own worker). Everything after that is the normal recovery path.
-    if (body.scenario === "recovery") {
-      await ctx.sql`update jobs set stall_scenario = ${ctx.sql.json({ providerSlug: "cuewright-a", afterPaid: 1, preferProviderSlug: "cuewright-a" })} where id = ${plan.id}`;
+    // One run per session: whoever moves it out of READY owns the run, so a double click can't start two.
+    const won = await ctx.sql`update demo_sessions set status = 'RUNNING' where id = ${s.id} and status = 'READY' and expires_at > now() returning id`;
+    if (!won.length) throw new AppError("STATE_CONFLICT", "This demo session expired or is already starting a run. Start a new one if it doesn't appear.");
+    try {
+      const mediaId = await importSample(ctx, s.workspace_id, u.userId, samples[0].id);
+      const plan = await createJob(ctx, {
+        workspaceId: s.workspace_id,
+        userId: u.userId,
+        mediaId,
+        ownerWallet: s.wallet_address,
+        language: "en",
+        profile: "standard",
+        capAtomic: BigInt(s.cap_atomic),
+        providerIds: providers.map((p) => p.id),
+        assignmentTtlSec: ctx.cfg.DEMO_ASSIGNMENT_TTL_SEC,
+        deadlineMinutes: 30,
+        demoSessionId: s.id,
+      });
+      // Recovery scenario: after Worker A has been paid for one segment, it is told to stop answering on the next segment
+      // it starts (a controlled interruption of our own worker). Everything after that is the normal recovery path.
+      if (body.scenario === "recovery") {
+        await ctx.sql`update jobs set stall_scenario = ${ctx.sql.json({ providerSlug: "cuewright-a", afterPaid: 1, preferProviderSlug: "cuewright-a" })} where id = ${plan.id}`;
+      }
+      const [job] = await ctx.sql<{ mandate_json: Record<string, unknown>; title: string }[]>`select mandate_json, title from jobs where id = ${plan.id}`;
+      const mandate = deserializeMandate(job!.mandate_json);
+      const intent = fundingIntent(ctx, mandate, { fileName: job!.title, providers: providers.map((p) => p.display_name), segments: plan.segments });
+      const account = privateKeyToAccount(decrypt(ctx.cfg.ENCRYPTION_KEY, s.wallet_key_enc) as Hex);
+      const ownerSignature = await account.signTypedData({ ...intent.mandate, message: mandate });
+      const tokenSignature = await account.signTypedData({
+        ...intent.tokenAuthorization,
+        message: { from: mandate.owner, to: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), value: mandate.cap, validAfter: 0n, validBefore: mandate.mandateExpiry, nonce: mandate.fundingNonce },
+      });
+      await queueFunding(ctx, plan.id, ownerSignature, tokenSignature);
+      const [host] = await ctx.sql<{ hardware: string; model_digest: string }[]>`
+        select hardware, model_digest from provider_instances where provider_id = ${providers[0]!.id} order by last_seen_at desc limit 1`;
+      await ctx.sql`insert into evidence_runs (public_id, job_id, scenario, deployment_commit, source_id, started_at, hardware, model)
+        values (${`run_${randomBytes32().slice(2, 14)}`}, ${plan.id}, ${body.scenario}, ${ctx.cfg.DEPLOY_COMMIT}, ${samples[0].id}, now(),
+          ${host?.hardware ?? "unknown"}, ${host?.model_digest ?? "unknown"})`;
+      reply.code(201);
+      return { data: { jobId: plan.id, scenario: body.scenario } };
+    } catch (e) {
+      // Nothing was sent for funding: let the visitor try again with the same wallet.
+      await ctx.sql`update demo_sessions set status = 'READY' where id = ${s.id} and status = 'RUNNING'
+        and not exists (select 1 from jobs j where j.demo_session_id = ${s.id} and j.status <> 'QUOTED')`;
+      throw e;
     }
-    const [job] = await ctx.sql<{ mandate_json: Record<string, unknown>; title: string }[]>`select mandate_json, title from jobs where id = ${plan.id}`;
-    const mandate = deserializeMandate(job!.mandate_json);
-    const intent = fundingIntent(ctx, mandate, { fileName: job!.title, providers: providers.map((p) => p.display_name), segments: plan.segments });
-    const account = privateKeyToAccount(decrypt(ctx.cfg.ENCRYPTION_KEY, s.wallet_key_enc) as Hex);
-    const ownerSignature = await account.signTypedData({ ...intent.mandate, message: mandate });
-    const tokenSignature = await account.signTypedData({
-      ...intent.tokenAuthorization,
-      message: { from: mandate.owner, to: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), value: mandate.cap, validAfter: 0n, validBefore: mandate.mandateExpiry, nonce: mandate.fundingNonce },
-    });
-    await queueFunding(ctx, plan.id, ownerSignature, tokenSignature);
-    await ctx.sql`update demo_sessions set status = 'RUNNING' where id = ${s.id}`;
-    const [host] = await ctx.sql<{ hardware: string; model_digest: string }[]>`
-      select hardware, model_digest from provider_instances where provider_id = ${providers[0]!.id} order by last_seen_at desc limit 1`;
-    await ctx.sql`insert into evidence_runs (public_id, job_id, scenario, deployment_commit, source_id, started_at, hardware, model)
-      values (${`run_${randomBytes32().slice(2, 14)}`}, ${plan.id}, ${body.scenario}, ${ctx.cfg.DEPLOY_COMMIT}, ${samples[0].id}, now(),
-        ${host?.hardware ?? "unknown"}, ${host?.model_digest ?? "unknown"})`;
-    reply.code(201);
-    return { data: { jobId: plan.id, scenario: body.scenario } };
   });
 
   /** "Stall a demo worker": stops our own provider-A worker on its current claimed segment. Never touches third-party providers. */

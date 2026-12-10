@@ -26,14 +26,18 @@ export function registerVerifierRoutes(app: FastifyInstance, ctx: Ctx) {
     const task = await ctx.sql.begin(async (tx) => {
       const [r] = await tx<{ id: string; review_approved: boolean }[]>`
         select r.id, exists(select 1 from reviews v where v.result_id = r.id and v.decision = 'APPROVE') as review_approved
-        from results r join assignments a on a.id = r.assignment_id
-        where (r.state = 'RECEIVED' or (r.state = 'REVIEW' and exists(select 1 from reviews v where v.result_id = r.id and v.decision = 'APPROVE')
+        from results r join assignments a on a.id = r.assignment_id join jobs j on j.id = a.job_id
+        where j.status in ('ACTIVE', 'REVIEW_REQUIRED', 'PAUSED') and a.state = 'DELIVERED'
+          and (r.state = 'RECEIVED'
+            -- Claimed by a verifier that stopped before deciding (a restart, a lost response): hand it out again.
+            or (r.state = 'VALIDATING' and not exists(select 1 from validation_runs x where x.result_id = r.id and x.started_at > now() - interval '30 seconds'))
+            or (r.state = 'REVIEW' and exists(select 1 from reviews v where v.result_id = r.id and v.decision = 'APPROVE')
                and not exists(select 1 from acceptances c where c.result_id = r.id)))
           and a.chain_deadline > extract(epoch from now()) + 3
         order by r.received_at for update of r skip locked limit 1`;
       if (!r) return null;
       await tx`update results set state = 'VALIDATING' where id = ${r.id}`;
-      const [run] = await tx<{ id: string }[]>`insert into validation_runs (result_id, policy_version, validator_id) values (${r.id}, 'cuewright.policy.v1', 'verifier') returning id`;
+      const [run] = await tx<{ id: string }[]>`insert into validation_runs (result_id, policy_version, validator_id) values (${r.id}, (select j.policy_json->>'version' from results x join assignments a on a.id = x.assignment_id join jobs j on j.id = a.job_id where x.id = ${r.id}), 'verifier') returning id`;
       return { resultId: r.id, runId: run!.id, reviewApproved: r.review_approved };
     });
     if (!task) {
@@ -78,11 +82,11 @@ export function registerVerifierRoutes(app: FastifyInstance, ctx: Ctx) {
     requireService(req, "verifier");
     const id = (req.params as { id: string }).id;
     const body = decisionBody.parse(req.body);
-    const [d] = await ctx.sql<{ assignment_id: string; job_id: string; idx: number; attempt_nonce: bigint; state: string; profile: string; reviewed: boolean; core_start_sample: bigint; core_end_sample: bigint }[]>`
-      select a.id as assignment_id, a.job_id, s.idx, a.attempt_nonce, r.state, j.quality_profile as profile, s.core_start_sample, s.core_end_sample,
+    const [d] = await ctx.sql<{ assignment_id: string; job_id: string; idx: number; attempt_nonce: bigint; state: string; profile: string; reviewed: boolean; a_state: string; job_status: string; core_start_sample: bigint; core_end_sample: bigint }[]>`
+      select a.id as assignment_id, a.job_id, s.idx, a.attempt_nonce, r.state, a.state as a_state, j.status as job_status, j.quality_profile as profile, s.core_start_sample, s.core_end_sample,
         exists(select 1 from reviews v where v.result_id = r.id and v.decision = 'APPROVE') as reviewed
       from results r join assignments a on a.id = r.assignment_id join segments s on s.id = a.segment_id join jobs j on j.id = a.job_id where r.id = ${id}`;
-    if (!d || d.state !== "VALIDATING") throw new AppError("STATE_CONFLICT", "This result is not being validated.");
+    if (!d || d.state !== "VALIDATING" || d.a_state !== "DELIVERED" || ["COMPLETE", "EXPIRED", "CANCELLED"].includes(d.job_status)) throw new AppError("STATE_CONFLICT", "This result is not being validated.");
     // Reviewed profile: the verifier may only sign after a human approved the original delivered result.
     const decision = body.decision === "ACCEPT" && d.profile === "reviewed" && !d.reviewed ? "REVIEW" : body.decision;
     const range = formatTimeRange(Number(d.core_start_sample) / 16, Number(d.core_end_sample) / 16);
@@ -125,7 +129,8 @@ export function registerVerifierRoutes(app: FastifyInstance, ctx: Ctx) {
           reason = ${body.reason}, verifier_wallet = ${ctx.cfg.VERIFIER_ADDRESS.toLowerCase()}, ended_at = now()
         where result_id = ${id} and ended_at is null`;
       const resultState = decision === "ACCEPT" ? "ACCEPTED" : decision === "REVIEW" ? "REVIEW" : "REJECTED";
-      await tx`update results set state = ${resultState} where id = ${id}`;
+      const won = await tx`update results set state = ${resultState} where id = ${id} and state = 'VALIDATING' returning id`;
+      if (!won.length) throw new AppError("STATE_CONFLICT", "This result was already decided.");
       const segState = decision === "ACCEPT" ? "ACCEPTANCE_READY" : decision === "REVIEW" ? "REVIEW_REQUIRED" : "REJECTED";
       await tx`update segments set state = ${segState}, updated_at = now() where job_id = ${d.job_id} and idx = ${d.idx}`;
       if (decision === "ACCEPT") {

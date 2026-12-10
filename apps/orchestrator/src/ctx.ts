@@ -63,3 +63,13 @@ export async function enqueue(o: Orch, kind: string, key: string, payload: Recor
   await o.sql`insert into outbox (kind, semantic_key, payload, due_at) values (${kind}, ${key}, ${o.sql.json(payload as never)}, now() + make_interval(secs => ${delaySec}))
     on conflict (semantic_key) do nothing`;
 }
+
+/**
+ * Like enqueue, but brings back an item that already finished (or gave up) more than a minute ago. For work that must
+ * eventually happen while its condition holds, such as closing a job whose sections are all paid.
+ */
+export async function requeue(o: Orch, kind: string, key: string, payload: Record<string, unknown>) {
+  await o.sql`insert into outbox (kind, semantic_key, payload) values (${kind}, ${key}, ${o.sql.json(payload as never)})
+    on conflict (semantic_key) do update set done_at = null, due_at = now(), attempts = 0, locked_until = null, last_error = null
+    where outbox.done_at is not null and outbox.done_at < now() - interval '60 seconds'`;
+}

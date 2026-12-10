@@ -51,7 +51,7 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
     const p = requireProvider(req, "provider:quote");
     const rows = await ctx.sql`select q.id, q.typed_message, q.quote_expiry, s.duration_ms, j.language
       from quote_requests q join segments s on s.id = q.segment_id join jobs j on j.id = q.job_id
-      where q.provider_id = ${p.providerId} and q.state = 'OPEN' and q.quote_expiry > extract(epoch from now())
+      where q.provider_id = ${p.providerId} and q.state = 'OPEN' and q.quote_expiry > extract(epoch from now()) and j.status in ('ACTIVE', 'REVIEW_REQUIRED')
       order by q.created_at limit 20`;
     return {
       data: rows.map((r) => ({
@@ -84,9 +84,11 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
     });
     if (!ok) throw new AppError("VALIDATION_FAILED", "The quote signature does not match the registered quote signer.");
     const digest = (await ctx.chain.readContract({ address: settlement(), abi: jobSettlementAbi, functionName: "quoteDigest", args: [message] })) as Hex;
-    await ctx.sql`update quote_requests set state = 'SIGNED', signature = ${signature}, quote_digest = ${digest.toLowerCase()}, signed_at = now()
-      where id = ${q.id} and state = 'OPEN'`;
-    await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('quote.signed', ${`quote.signed:${q.id}`}, ${ctx.sql.json({ quoteRequestId: q.id })})`;
+    const took = await ctx.sql`update quote_requests set state = 'SIGNED', signature = ${signature}, quote_digest = ${digest.toLowerCase()}, signed_at = now()
+      where id = ${q.id} and state = 'OPEN' returning id`;
+    if (!took.length) throw new AppError("STATE_CONFLICT", "This quote request is no longer open.");
+    await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('quote.signed', ${`quote.signed:${q.id}`}, ${ctx.sql.json({ quoteRequestId: q.id })})
+      on conflict (semantic_key) do nothing`;
     return { data: { quoteDigest: digest } };
   });
 
@@ -119,11 +121,13 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!inst) throw new AppError("STATE_CONFLICT", "Send a heartbeat before claiming work.");
       const [prov] = await tx<{ paused: boolean }[]>`select paused from providers where id = ${p.providerId}`;
       if (prov?.paused) return null;
-      const { n } = (await tx<{ n: number }[]>`select count(*)::int as n from assignments where worker_instance_id = ${inst.id} and state = 'CLAIMED'`)[0]!;
+      const { n } = (await tx<{ n: number }[]>`select count(*)::int as n from assignments where worker_instance_id = ${inst.id} and state = 'CLAIMED' and chain_deadline > extract(epoch from now())`)[0]!;
       if (n >= inst.capacity) return null;
       const [a] = await tx<{ id: string }[]>`
-        select id from assignments where provider_id = ${p.providerId} and state = 'ACTIVE' and chain_deadline > extract(epoch from now()) + 5
-        order by created_at for update skip locked limit 1`;
+        select a.id from assignments a join jobs j on j.id = a.job_id
+        where a.provider_id = ${p.providerId} and a.state = 'ACTIVE' and a.chain_deadline > extract(epoch from now()) + 5
+          and (j.status in ('ACTIVE', 'REVIEW_REQUIRED') or (j.status = 'PAUSED' and coalesce(j.pause_reason, '') <> 'agent_revoked'))
+        order by a.created_at for update of a skip locked limit 1`;
       if (!a) return null;
       const [row] = await tx<{ id: string; lease_id: string }[]>`
         update assignments set state = 'CLAIMED', worker_instance_id = ${inst.id}, lease_id = gen_random_uuid(),
@@ -231,7 +235,7 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: Ctx) {
       await tx`update segments set state = ${parsed.errors.length ? "REJECTED" : "VALIDATING"}, updated_at = now() where job_id = ${a.job_id} and idx = ${a.idx}`;
       if (parsed.errors.length) {
         await tx`insert into validation_runs (result_id, policy_version, validator_id, structural_errors, decision, reason, ended_at)
-          values (${r.id}, 'cuewright.policy.v1', 'api-structural', ${tx.json(parsed.errors)}, 'REJECT', 'Structural check failed', now())`;
+          values (${r.id}, (select policy_json->>'version' from jobs where id = ${a.job_id}), 'api-structural', ${tx.json(parsed.errors)}, 'REJECT', 'Structural check failed', now())`;
         await tx`insert into job_events (job_id, type, segment_idx, attempt_nonce, actor, message, data)
           values (${a.job_id}, 'result.rejected', ${a.idx}, ${nonce.toString()}, 'api', ${`This delivery was not accepted: ${parsed.errors[0]}. No payment was issued for this assignment.`}, ${tx.json({ errors: parsed.errors })})`;
       } else {

@@ -25,6 +25,8 @@ export const configSchema = z.object({
   DEPLOY_COMMIT: z.string().min(7),
   AGENT_ADDRESS: addr,
   VERIFIER_ADDRESS: addr,
+  /** Which proxies may set the client address: "true" (all), "false", or the number of proxy hops. Hosted default: true. */
+  TRUST_PROXY: z.string().regex(/^(true|false|\d+)$/).transform((v) => (v === "true" ? true : v === "false" ? false : Number(v))).optional(),
   SAMPLES_DIR: z.string().min(1),
   DEMO_ENABLED: z.enum(["true", "false"]).transform((v) => v === "true").default(true),
   DEMO_MAX_CAP_ATOMIC: z.coerce.bigint().default(150_000n),

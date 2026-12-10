@@ -51,7 +51,10 @@ const readOnly = { readOnlyHint: true, openWorldHint: true } as const;
 server.registerTool("cuewright_network", { description: "Chain, contract addresses and deployment of this Cuewright instance (Aevum Testnet).", annotations: readOnly }, () => run(() => client.network()));
 server.registerTool("cuewright_providers", { description: "Registered transcription workers: price per minute, model, ERC-8004 identity and on-chain reputation, accepted/expired counts.", annotations: readOnly }, () => run(() => client.providers()));
 server.registerTool("cuewright_samples", { description: "Licensed sample recordings that can be captioned or previewed.", annotations: readOnly }, () => run(() => client.samples()));
-server.registerTool("cuewright_latest_evidence", { description: "The latest public evidence run: every segment, attempt, payment and its Aevum transaction.", annotations: readOnly }, () => run(() => client.latestEvidence()));
+server.registerTool("cuewright_latest_evidence", { description: "The latest public evidence run: every segment, attempt, payment and its Aevum transaction.", annotations: readOnly }, () => run(async () => {
+  const latest = (await client.latestEvidence()) as { runId: string };
+  return client.evidence(latest.runId);
+}));
 server.registerTool("cuewright_evidence", { description: "One public evidence run by id.", inputSchema: { runId: z.string().min(1) }, annotations: readOnly }, ({ runId }) => run(() => client.evidence(runId)));
 
 server.registerTool("cuewright_list_jobs", { description: "Jobs in the agent key's workspace (needs jobs:read).", inputSchema: { status: z.string().optional(), limit: z.number().int().min(1).max(100).optional() }, annotations: readOnly }, (a) => run(() => client.listJobs(a)));

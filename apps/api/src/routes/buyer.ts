@@ -10,7 +10,8 @@ import { csvRow } from "@cuewright/captions";
 import { AppError, formatTusd8, parseAtomic, uuid } from "@cuewright/shared";
 import type { Ctx } from "../context.ts";
 import { requireDrafter, requireUser, requireWorkspace } from "../auth.ts";
-import { createJob, deserializeMandate, fundingIntent, verifyFundingSignatures } from "../jobs.ts";
+import { deleteMediaRecords } from "@cuewright/db";
+import { createJob, deserializeMandate, fundingIntent, refreshMandate, verifyFundingSignatures } from "../jobs.ts";
 import { jobSnapshot, receiptsFor } from "../snapshot.ts";
 import { withIdempotency } from "../idempotency.ts";
 
@@ -67,6 +68,10 @@ const createJobBody = z
   })
   .strict();
 
+/** Per-workspace ceilings, so one account can't fill the volume or the media queue. */
+const MAX_VERIFYING = 2;
+const MAX_STORED_BYTES = 2 * 1024 ** 3;
+
 const fundBody = z
   .object({
     ownerSignature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
@@ -89,15 +94,22 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     data: (await loadSamples(ctx)).map(({ referenceText: _r, ...s }) => s),
   }));
 
-  app.post("/v1/samples/:id/import", async (req) => {
+  app.post("/v1/samples/:id/import", { config: { rateLimit: "upload" } }, async (req) => {
     const p = await requireDrafter(ctx, req);
     const mediaId = await importSample(ctx, p.workspaceId, p.userId, (req.params as { id: string }).id);
     return { data: { mediaId } };
   });
 
   // Direct private upload: raw body, size-capped while streaming, verified asynchronously by the media worker.
-  app.post("/v1/uploads", { bodyLimit: ctx.cfg.MAX_UPLOAD_BYTES }, async (req, reply) => {
+  app.post("/v1/uploads", { bodyLimit: ctx.cfg.MAX_UPLOAD_BYTES, config: { rateLimit: "upload" } }, async (req, reply) => {
     const p = requireUser(req);
+    if (p.isDemo) throw new AppError("FORBIDDEN", "The demo uses a licensed sample. Connect a wallet to upload your own recording.");
+    const [held] = await ctx.sql<{ verifying: number; bytes: string }[]>`
+      select count(*) filter (where status = 'VERIFYING')::int as verifying, coalesce(sum(size_bytes) filter (where status in ('VERIFYING', 'READY')), 0)::text as bytes
+      from media where workspace_id = ${p.workspaceId}`;
+    if (held && held.verifying >= MAX_VERIFYING) throw new AppError("RATE_LIMITED", "Your earlier uploads are still being checked. Wait for them to finish, then try again.");
+    const announced = Number(req.headers["content-length"] ?? 0) || 0;
+    if (held && Number(held.bytes) + announced > MAX_STORED_BYTES) throw new AppError("PAYLOAD_TOO_LARGE", "Your workspace is out of storage (2 GB). Delete a recording you no longer need, then try again.");
     const fileName = String(req.headers["x-file-name"] ?? "").slice(0, 200);
     if (!fileName || /[\\/]/.test(fileName)) throw new AppError("BAD_REQUEST", "A file name is required.");
     if (req.headers["x-rights-ack"] !== "true") throw new AppError("VALIDATION_FAILED", "Confirm you have permission to process this recording.");
@@ -130,7 +142,7 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/v1/media/:id", async (req) => {
     const p = requireWorkspace(req, "jobs:read");
-    const [m] = await ctx.sql`select id, file_name, status, reject_reason, duration_ms, size_bytes, source_id, source_attribution, source_license, created_at
+    const [m] = await ctx.sql`select id, file_name, status, reject_reason, duration_ms, size_bytes, source_id, source_attribution, source_license, retention_at, created_at
       from media where id = ${(req.params as { id: string }).id} and workspace_id = ${p.workspaceId}`;
     if (!m) throw new AppError("NOT_FOUND", "That recording doesn't exist.");
     let segments: unknown[] = [];
@@ -246,7 +258,8 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/v1/jobs/:id/funding-intent", async (req) => {
     const { job } = await ownedJob(req, "jobs:read");
-    const mandate = deserializeMandate(job.mandate_json);
+    let mandate = deserializeMandate(job.mandate_json);
+    if (job.status === "QUOTED") mandate = await refreshMandate(ctx, job.id, mandate);
     const providers = await ctx.sql<{ display_name: string }[]>`select display_name from providers where id = any(${job.provider_ids}) order by slug`;
     const segs = await ctx.sql<{ n: number }[]>`select count(*)::int as n from segments where job_id = ${job.id}`;
     return { data: fundingIntent(ctx, mandate, { fileName: job.title, providers: providers.map((x) => x.display_name), segments: segs[0]!.n }) };
@@ -264,8 +277,10 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     const funded = parseEventLogs({ abi: jobSettlementAbi, logs: receipt.logs, eventName: "JobFunded" })
       .some((l) => getAddress(l.address) === getAddress(ctx.cfg.SETTLEMENT_ADDRESS) && (l.args as { jobId: string }).jobId.toLowerCase() === job.chain_job_id.toLowerCase());
     if (!funded) throw new AppError("VALIDATION_FAILED", "That transaction didn't fund this job.");
-    const onchain = (await ctx.chain.readContract({ address: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), abi: jobSettlementAbi, functionName: "getJob", args: [job.chain_job_id as Hex] })) as { owner: string; funded: bigint; state: number };
-    if (onchain.state !== 1 || getAddress(onchain.owner) !== getAddress(mandate.owner) || onchain.funded !== BigInt(mandate.cap)) {
+    const onchain = (await ctx.chain.readContract({ address: getAddress(ctx.cfg.SETTLEMENT_ADDRESS), abi: jobSettlementAbi, functionName: "getJob", args: [job.chain_job_id as Hex] })) as { owner: string; agent: string; verifier: string; manifestRoot: string; providerRoot: string; policyHash: string; funded: bigint; state: number };
+    const sameTerms = (["owner", "agent", "verifier", "manifestRoot", "providerRoot", "policyHash"] as const)
+      .every((k) => onchain[k].toLowerCase() === mandate[k].toLowerCase());
+    if (onchain.state !== 1 || !sameTerms || onchain.funded !== BigInt(mandate.cap)) {
       throw new AppError("STATE_CONFLICT", "The job on chain doesn't match this mandate.");
     }
     const upd = await ctx.sql`update jobs set status = 'ACTIVE', version = version + 1 where id = ${job.id} and status in ('QUOTED', 'FUNDING_PENDING') returning id`;
@@ -284,7 +299,7 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
       const body = fundBody.parse(req.body);
       const mandate = deserializeMandate(job.mandate_json);
       if (mandate.owner.toLowerCase() !== p.wallet) throw new AppError("FORBIDDEN", "Only the job owner can fund it.");
-      if (Number(mandate.mandateExpiry) <= Date.now() / 1000) throw new AppError("QUOTE_EXPIRED", "These prices expired. Refresh the quote before approving payment.");
+      if (Number(mandate.mandateExpiry) <= Date.now() / 1000) throw new AppError("QUOTE_EXPIRED", "This approval expired before it was sent. Nothing was spent. Review the job again to get a fresh one.");
       if (!(await verifyFundingSignatures(ctx, mandate, body.ownerSignature as Hex, body.tokenSignature as Hex))) {
         throw new AppError("VALIDATION_FAILED", "Those signatures don't match this job. Nothing was spent.");
       }
@@ -295,16 +310,27 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/v1/jobs/:id/pause", async (req) => {
     const { job } = await ownedJob(req, "jobs:write");
-    await ctx.sql`update jobs set status = 'PAUSED', pause_reason = 'owner', version = version + 1 where id = ${job.id} and status in ('FUNDED', 'ACTIVE')`;
+    const upd = await ctx.sql`update jobs set status = 'PAUSED', pause_reason = 'owner', version = version + 1 where id = ${job.id} and status in ('FUNDED', 'ACTIVE', 'REVIEW_REQUIRED') returning id`;
+    if (!upd.length) {
+      if (job.status === "PAUSED") return { data: { status: "PAUSED" } };
+      throw new AppError("STATE_CONFLICT", "Only a job that's running can be paused.");
+    }
     await ctx.sql`insert into job_events (job_id, type, actor, message) values (${job.id}, 'job.paused', 'owner', 'New assignments are paused. Work already in progress may still finish.')`;
     return { data: { status: "PAUSED" } };
   });
 
   app.post("/v1/jobs/:id/resume", async (req) => {
     const { job } = await ownedJob(req, "jobs:write");
-    await ctx.sql`update jobs set status = 'ACTIVE', pause_reason = null, version = version + 1 where id = ${job.id} and status = 'PAUSED' and coalesce(pause_reason, '') <> 'agent_revoked'`;
-    await ctx.sql`insert into outbox (kind, semantic_key, payload) values ('job.tick', ${`job.tick:${job.id}:${Date.now()}`}, ${ctx.sql.json({ jobId: job.id })})`;
-    return { data: { status: "ACTIVE" } };
+    // A section still waiting for the owner's decision keeps the job in review after it resumes.
+    const upd = await ctx.sql<{ status: string }[]>`update jobs j set status = case when exists (select 1 from segments s where s.job_id = j.id and s.state = 'REVIEW_REQUIRED') then 'REVIEW_REQUIRED' else 'ACTIVE' end,
+        pause_reason = null, version = version + 1
+      where j.id = ${job.id} and j.status = 'PAUSED' and coalesce(j.pause_reason, '') <> 'agent_revoked' returning j.status`;
+    if (!upd.length) {
+      if (job.status === "ACTIVE" || job.status === "REVIEW_REQUIRED") return { data: { status: job.status } };
+      throw new AppError("STATE_CONFLICT", job.status === "PAUSED" ? "You revoked the agent on Aevum, so this job can't resume. Cancel it to get the unused budget back." : "Only a paused job can be resumed.");
+    }
+    await ctx.sql`insert into job_events (job_id, type, actor, message) values (${job.id}, 'job.resumed', 'owner', 'The job is running again.')`;
+    return { data: { status: upd[0]!.status } };
   });
 
   // Owner-only chain actions: return exact calldata for the owner's wallet. Demo jobs are signed by the
@@ -332,7 +358,8 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
     const { txHash } = z.object({ txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }).strict().parse(req.body);
     // Verify the submitted transaction really is the owner's call on this job before recording it.
     const tx = await ctx.chain.getTransaction({ hash: txHash as Hex }).catch(() => null);
-    if (!tx || tx.to?.toLowerCase() !== ctx.cfg.SETTLEMENT_ADDRESS.toLowerCase() || !tx.input.includes(job.chain_job_id.slice(2))) {
+    if (!tx || tx.to?.toLowerCase() !== ctx.cfg.SETTLEMENT_ADDRESS.toLowerCase() || !tx.input.toLowerCase().includes(job.chain_job_id.slice(2).toLowerCase())
+      || tx.from.toLowerCase() !== deserializeMandate(job.mandate_json).owner.toLowerCase()) {
       throw new AppError("VALIDATION_FAILED", "That transaction is not an action on this job.");
     }
     const { toFunctionSelector } = await import("viem");
@@ -440,34 +467,20 @@ export function registerBuyerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.delete("/v1/jobs/:id/data", async (req) => {
     const { job } = await ownedJob(req, "jobs:write");
     if (job.demo_session_id) throw new AppError("FORBIDDEN", "Demo jobs use a public licensed sample and stay published as evidence.");
-    const [m] = await ctx.sql<{ media_id: string; status: string }[]>`
-      select m.id as media_id, m.status from jobs j join media m on m.id = j.media_id where j.id = ${job.id}`;
+    const [m] = await ctx.sql<{ media_id: string }[]>`select media_id from jobs where id = ${job.id}`;
     if (!m) throw new AppError("NOT_FOUND", "That job doesn't exist.");
-    const jobs = await ctx.sql<{ id: string; status: string }[]>`select id, status from jobs where media_id = ${m.media_id}`;
-    if (jobs.some((j) => !["COMPLETE", "EXPIRED", "CANCELLED"].includes(j.status))) {
-      throw new AppError("STATE_CONFLICT", "This recording is still in use by a job that hasn't closed. Cancel it first, then delete.");
-    }
-    const ids = jobs.map((j) => j.id);
-    if (m.status === "DELETED") return { data: { deleted: true, alreadyDeleted: true, jobs: ids } };
-    const results = await ctx.sql<{ object_key: string }[]>`
-      select r.object_key from results r join assignments a on a.id = r.assignment_id where a.job_id = any(${ids}::uuid[])`;
-    const artifacts = await ctx.sql<{ object_key: string }[]>`select object_key from artifacts where job_id = any(${ids}::uuid[])`;
-    const keys = [`media/${m.media_id}`, ...results.map((r) => r.object_key), ...artifacts.map((a) => a.object_key), ...ids.map((id) => `jobs/${id}`)];
-    // Mark first, so nothing new is served while files are removed; removal is idempotent if this is retried.
-    await ctx.sql.begin(async (tx) => {
-      await tx`update media set status = 'DELETED', file_name = 'deleted-recording', waveform_key = null where id = ${m.media_id}`;
-      await tx`update jobs set title = 'Deleted recording' where id = any(${ids}::uuid[])`;
-      await tx`delete from revisions where job_id = any(${ids}::uuid[])`;
-      await tx`delete from artifacts where job_id = any(${ids}::uuid[])`;
-      for (const id of ids) {
-        await tx`insert into job_events (job_id, type, actor, message)
-          values (${id}, 'job.data_deleted', 'owner', 'You deleted the recording, its section clips, every transcript and the subtitle files. On-chain receipts remain; they hold amounts, addresses and hashes only.')`;
-      }
-    });
-    for (const k of keys) await ctx.storage.remove(k);
-    const left = (await Promise.all(keys.map((k) => ctx.storage.exists(k)))).filter(Boolean).length;
-    if (left) throw new AppError("INTERNAL", "Some files could not be removed. Retry the deletion.");
-    return { data: { deleted: true, alreadyDeleted: false, jobs: ids, objectsRemoved: keys.length } };
+    return { data: await removeMedia(ctx, m.media_id) };
+  });
+
+  // Delete a recording directly, including one that was uploaded and never used for a job.
+  app.delete("/v1/media/:id", async (req) => {
+    const p = requireWorkspace(req, "jobs:write");
+    const id = (req.params as { id: string }).id;
+    const [m] = await ctx.sql<{ demo: boolean }[]>`
+      select exists(select 1 from jobs j where j.media_id = m.id and j.demo_session_id is not null) as demo from media m where m.id = ${id} and m.workspace_id = ${p.workspaceId}`;
+    if (!m) throw new AppError("NOT_FOUND", "That recording doesn't exist.");
+    if (m.demo) throw new AppError("FORBIDDEN", "Demo jobs use a public licensed sample and stay published as evidence.");
+    return { data: await removeMedia(ctx, id) };
   });
 
   app.get("/v1/jobs/:id/artifacts", async (req) => {
@@ -531,7 +544,19 @@ export async function queueFunding(ctx: Ctx, jobId: string, ownerSignature: Hex,
     const updated = await tx`update jobs set status = 'FUNDING_PENDING', funding_mode = 'gasless', version = version + 1
       where id = ${jobId} and status in ('QUOTED', 'SIGNING') returning id`;
     if (!updated.length) throw new AppError("STATE_CONFLICT", "This job is already funded or funding.");
-    await tx`insert into outbox (kind, semantic_key, payload) values ('job.fund', ${`job.fund:${jobId}`}, ${tx.json({ jobId, ownerSignature, tokenSignature })})`;
+    await tx`insert into outbox (kind, semantic_key, payload) values ('job.fund', ${`job.fund:${jobId}`}, ${tx.json({ jobId, ownerSignature, tokenSignature })})
+      on conflict (semantic_key) do update set payload = excluded.payload, due_at = now(), done_at = null, locked_until = null, attempts = 0, last_error = null`;
     await tx`insert into job_events (job_id, type, actor, message) values (${jobId}, 'job.funding', 'owner', 'Funding submitted. Cuewright''s relayer pays the gas.')`;
   });
+}
+
+/** Remove a recording and everything derived from it, in the database first (so nothing new is served) and then on disk. */
+async function removeMedia(ctx: Ctx, mediaId: string) {
+  const d = await deleteMediaRecords(ctx.sql, mediaId, "owner");
+  if (d.status === "missing") throw new AppError("NOT_FOUND", "That recording doesn't exist.");
+  if (d.status === "in_use") throw new AppError("STATE_CONFLICT", "This recording is still in use by a job that hasn't closed. Cancel it first, then delete.");
+  for (const k of d.keys) await ctx.storage.remove(k);
+  const left = (await Promise.all(d.keys.map((k) => ctx.storage.exists(k)))).filter(Boolean).length;
+  if (left) throw new AppError("INTERNAL", "Some files could not be removed. Retry the deletion.");
+  return { deleted: true, alreadyDeleted: d.status === "already_deleted", jobs: d.jobs, objectsRemoved: d.keys.length };
 }

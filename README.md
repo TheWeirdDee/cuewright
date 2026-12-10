@@ -33,6 +33,18 @@ An owner signs one mandate: a spending cap, a most-per-segment price, the worker
 
 Archived runs keep the commit they ran on, so an older run can name an older commit than `main`.
 
+### Where to look for each judging criterion
+
+| Criterion | Start here |
+|---|---|
+| UX and presentation | [/demo](https://cuewright-six.vercel.app/demo) needs no wallet and checks its own readiness; every page works at phone width; errors say what happened to your money |
+| Reliable demo, verifiable on chain | [Check it in five minutes](#check-it-in-five-minutes); `make judge-verify` rebuilds any run from Aevum logs |
+| Documentation | This file, [/docs](https://cuewright-six.vercel.app/docs), [Configuration](#configuration), [Known constraints](#known-constraints) |
+| Innovation and agentic mechanics | [How it works](#how-it-works), [Agentic payment primitives](#agentic-payment-primitives): an agent that hires, checks, pays and replaces workers inside a signed mandate |
+| Technical quality | [Architecture](#architecture), `contracts/test`, `make test`, the restart drills in [Evidence](#evidence) |
+| Utility and monetization | [Business model and roadmap](#business-model-and-roadmap) |
+| Safety, trust and control | [Safety model](#safety-model), [Who can stop what](#who-can-stop-what) |
+
 ---
 
 ## Contents
@@ -144,7 +156,7 @@ flowchart LR
 
 **Settlement rules live in the contract, not the server.** `JobSettlement` checks the owner's EIP-712 mandate (or ERC-1271 for smart accounts), the worker's signed quote against the provider Merkle root, the per-segment maximum, the attempt limit, the assignment deadline, the verifier's acceptance signature, and that payouts go only to the wallet bound in `ProviderRegistry`. The invariant `funded = paid + refunded + reserved` is fuzzed in `contracts/test/JobSettlement.invariant.t.sol`.
 
-**Async confirmations and retries.** Every chain write is a durable intent with a semantic key (`fund:<job>`, `assign:<job>:<seg>:<nonce>`, `feedback:<job>:<worker>`…), submitted once, confirmed at depth 2, retried with the same nonce on timeout, and reconciled from chain state after a restart. The indexer projects job state from contract reads, never from optimistic server state. API writes take an `Idempotency-Key`.
+**Async confirmations and retries.** Every chain write is a durable intent with a semantic key (`fund:<job>`, `assign:<job>:<seg>:<nonce>`, `feedback:<job>:<worker>`…), submitted once, confirmed at depth 2, retried with the same nonce on timeout, and reconciled from chain state after a restart. A node timeout is never mistaken for the contract refusing a call, a refused call can be tried again without losing the audit record of the first, and the off-chain effect of each outcome is applied at least once and safely repeatable. Decoding uploads runs in its own queue, so a long file never delays a payment. The indexer projects job state from contract reads, never from optimistic server state. API writes take an `Idempotency-Key`.
 
 ---
 
@@ -158,7 +170,7 @@ Chain 44005 · RPC `https://rpc-test.qday.info` · Explorer `https://explorer-te
 | JobSettlement | [`0x89B73619781bcf965C932fee7EFd8454aF271bB7`](https://explorer-test.qday.info/address/0x89B73619781bcf965C932fee7EFd8454aF271bB7) | Escrow, assignments, settlement, revoke, cancel. Verified. |
 | ProviderRegistry | [`0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714`](https://explorer-test.qday.info/address/0x91B2bC113fdCED6B0DCC91a3734D1302d1Eb3714) | Worker payout and result-signer bindings. Verified. |
 | EntryPoint v0.7 | [`0x0000000071727De22E5E9d8BAf0edAc6f37da032`](https://explorer-test.qday.info/address/0x0000000071727De22E5E9d8BAf0edAc6f37da032) | Canonical address, already on Aevum. Not ours. |
-| ScopedAccountFactory | [`0x2C81CC43c49fc8C150E82f015408b5bf4d019D68`](https://explorer-test.qday.info/address/0x2C81CC43c49fc8C150E82f015408b5bf4d019D68) | Self-hosted ERC-4337: deploys ScopedAccounts bound to tUSD8 and JobSettlement. Verified. |
+| ScopedAccountFactory | [`0x82B44d83AF98EfD14aC02D224cd06A6CFFED7110`](https://explorer-test.qday.info/address/0x82B44d83AF98EfD14aC02D224cd06A6CFFED7110) | Self-hosted ERC-4337: deploys ScopedAccounts bound to tUSD8 and JobSettlement. Verified. |
 | ERC-8004 IdentityRegistry | [`0xD0Ec886B9C1B55577f9306647110C3b2fc371192`](https://explorer-test.qday.info/address/0xD0Ec886B9C1B55577f9306647110C3b2fc371192) | Self-deployed ERC-8004 reference registry (UUPS proxy, upstream `b9e466c`). Verified. |
 | ERC-8004 ReputationRegistry | [`0x2d039ce8f0c528118876780423Bb56FA43101c47`](https://explorer-test.qday.info/address/0x2d039ce8f0c528118876780423Bb56FA43101c47) | Self-deployed ERC-8004 reference registry. Verified. |
 
@@ -183,8 +195,8 @@ Chain 44005 · RPC `https://rpc-test.qday.info` · Explorer `https://explorer-te
 | **Signed spending mandate** | One EIP-712 `JobMandate` fixes owner, agent, verifier, cap, most-per-segment, attempts, approved-worker Merkle root, job deadline and authority expiry. The agent key can only act inside it; the contract enforces every field. | `contracts/src/JobSettlement.sol`, `packages/aevum/src/typedData.ts` |
 | **Pay per accepted unit** | Escrow is drawn one segment at a time, only against a verifier acceptance; a stalled assignment expires on chain and the segment is reassigned without paying twice. | `JobSettlement.assign/settle/expireAssignment`, `apps/orchestrator/src/dispatch.ts` |
 | **Gasless funding** | The owner signs a tUSD8 `ReceiveWithAuthorization` whose payee is the contract, so only JobSettlement can consume it; Cuewright's relayer pays gas. | `fundWithAuthorization`, `apps/orchestrator/src/funding.ts` |
-| **Smart account + scoped session key (ERC-4337 v0.7)** | `ScopedAccount`: the owner grants a session key that may only approve tUSD8 to JobSettlement within a lifetime limit and call `fundWithAllowance`/`revoke`/`cancel`, until it expires; anything else fails validation (`AA23`). One owner transaction revokes it for UserOps and ERC-1271 at once. Gas is prepaid by Cuewright's bundler into the EntryPoint deposit. | `contracts/src/account/`, `scripts/aa/session-job.ts` |
-| **x402 paid API** | A caption preview sold over x402 v2 (`exact`, tUSD8, `eip155:44005`). The preview is computed before the price is asked; the first valid payment is bound to the order, retries return the same result without a second charge, and a lost settlement is reconciled from the token's authorization state. | `apps/api/src/routes/preview.ts`, `apps/api/src/x402/facilitator.ts` |
+| **Smart account + scoped session key (ERC-4337 v0.7)** | `ScopedAccount`: the owner grants a session key that may only approve tUSD8 to JobSettlement within a lifetime limit and call `fundWithAllowance`/`revoke`/`cancel`, until it expires; anything else fails validation (`AA23`). The session key cannot sign ERC-1271 messages, so it cannot authorise token transfers off chain; only the owner can. Its gas comes only from the account's EntryPoint deposit, and changing the owner revokes every key. One owner transaction revokes it. Gas is prepaid by Cuewright's bundler into the EntryPoint deposit. | `contracts/src/account/`, `scripts/aa/session-job.ts` |
+| **x402 paid API** | A caption preview sold over x402 v2 (`exact`, tUSD8, `eip155:44005`). The preview is computed before the price is asked; the first valid payment is bound to the order, retries return the same result without a second charge, and a lost settlement is found again on chain: the order counts as paid only if the authorization was spent *and* the exact price reached the payee in that transaction. | `apps/api/src/routes/preview.ts`, `apps/api/src/x402/facilitator.ts` |
 | **Agent identity and reputation (ERC-8004)** | Both workers and the agent hold ERC-8004 identities with registration files served by the API. After every job the agent writes one feedback entry per worker: accepted share of segments, pointing at a public outcome document whose keccak256 is committed on chain. | `contracts/src/vendor/erc8004/`, `apps/orchestrator/src/reputation.ts`, `apps/api/src/routes/identity.ts` |
 | **Least-privilege agent keys** | Owners hand agents API keys scoped to `jobs:read` or `jobs:draft`. A drafting agent gets back an `approveUrl`; it can never fund. | `apps/api/src/routes/keys.ts`, `/app/keys` |
 
@@ -200,16 +212,19 @@ Chain 44005 · RPC `https://rpc-test.qday.info` · Explorer `https://explorer-te
 | Approvals | Funding needs the owner's own signatures; agents and MCP tools can only draft. Workers are paid only on a verifier signature; the owner can reject a segment in review. |
 | Payout integrity | Payouts go to the wallet bound in ProviderRegistry by the worker's owner key, never to an address the server chooses |
 | No double payment | One live assignment per segment on chain; expiry and reassignment are contract transitions; x402 payloads are unique per order |
-| Privacy | Uploaded media stays in private storage behind short-lived signed URLs; only licensed samples are published; logs redact credentials, cookies and signatures. The owner can delete a closed job's recording, clips, transcripts and subtitle files (`DELETE /v1/jobs/:id/data`); links already handed out stop working. Rejected uploads are removed at once |
+| Privacy | Uploaded media stays in private storage behind short-lived signed URLs; only licensed samples are published; logs redact credentials, cookies and signatures. Recordings, transcripts and subtitle files are deleted automatically 7 days after upload (shown on the job page; a job still running keeps them until it closes; the public demo sample and evidence runs are kept). The owner can delete them sooner: `DELETE /v1/jobs/:id/data` (a closed or unfunded job) or `DELETE /v1/media/:id` (an unused upload). Links already handed out stop working. Rejected uploads are removed at once |
+| Signed acceptance rules | The thresholds the verifier applies are in the policy document whose hash the owner signs. The verifier recomputes that hash and refuses to sign if it differs |
+| Abuse limits | Uploads are rate limited and capped per workspace (2 being checked at once, 2 GB stored); demo visitors can't upload; demo wallets that expire unused return their tokens to the pool |
 | Audit trail | Every event is in `job_events` with its transaction hash; `make judge-verify` rebuilds the accounting from chain logs alone |
 | Key isolation | One key per role, encrypted V3 keystores locally, platform secrets when hosted; the agent key can't withdraw |
 
 ### Who can stop what
 
-Four different "off switches" exist, and they stop different things.
+Five different "off switches" exist, and they stop different things.
 
 | Action | Who can do it | Where it is enforced | What stops | What keeps going |
 |---|---|---|---|---|
+| **Pause the job** (job page, or `POST /v1/jobs/:id/pause`) | The job's owner, signed in; free | Cuewright's server | New assignments, until resumed | Work already assigned may finish and be paid; the deadline still applies |
 | **Cancel the job** (`JobSettlement.cancel`) | The job's owner, from their own wallet | On chain | All further assignments and payments; the unspent budget is refunded in the same transaction | Sections already paid stay paid |
 | **Revoke the agent** (`JobSettlement.revoke`) | The job's owner | On chain | The agent can't assign or pay on this job again; the job pauses | Funds stay locked until the owner cancels or the job expires, then they're refunded |
 | **Revoke a session key** (`ScopedAccount.revokeSession`) | The smart account's owner | On chain (EntryPoint validation) | That key can't fund new jobs from the account (`AA24`) | Jobs it already funded keep running under their own mandates |
@@ -251,7 +266,7 @@ Each script uses its own role keystore (`<ROLE>_KEYSTORE` + `KEYSTORE_PASSWORD_F
 | `make x402-preview SITE=…` | Real HTTP 402 → sign → settle → retrieve; wrong recipient refused; same payment repeated returns the same preview with no second charge; payment can't be reused on another order. |
 | `make aa-session SITE=…` | Creates a ScopedAccount, grants a session key, drafts a job owned by the account, refuses an out-of-scope UserOp, funds the job with one session UserOp through the EntryPoint, runs it, revokes the key and shows the same key refused. |
 | `make mcp-smoke SITE=… [CUEWRIGHT_API_KEY=…] [BUY=1]` | Drives the MCP server as an MCP client over stdio and prints each tool's output; `BUY=1` buys a preview through the tools twice and pays once. |
-| `make test` | 62 Foundry tests (including a fuzzed balance invariant and 12 ScopedAccount tests) and the Node test suites. |
+| `make test` | 68 Foundry tests (including a fuzzed balance invariant and 18 ScopedAccount tests), the Node suites and the Python worker suites. Set `TEST_DATABASE_URL` to a scratch Postgres to include the database-backed tests (transaction retries, job lifecycle, cross-customer access, funding retries, x402 recovery, retention); without it they are skipped. CI runs everything, plus the production web build. |
 
 ### Run the whole stack locally
 
@@ -283,7 +298,8 @@ Full reference with copyable commands: [/docs](https://cuewright-six.vercel.app/
 CW=https://cuewright-six.vercel.app
 curl -s $CW/v1/network                                   # chain, token, contracts, facilitator
 curl -s $CW/v1/providers                                 # workers, prices, ERC-8004 ids, on-chain reputation
-curl -s $CW/v1/evidence/latest                           # a whole run with its transactions
+curl -s $CW/v1/evidence/latest                           # id of the newest finished run: { "runId": "run_…" }
+curl -s $CW/v1/evidence/<runId>                          # that whole run with its transactions
 curl -s $CW/v1/identity/agent/registration.json          # ERC-8004 registration file
 
 # agent key with jobs:draft (create it on /app/keys)
@@ -338,11 +354,12 @@ Every service validates its environment at start and refuses to run on a missing
 | `X402_ENABLED`, `PREVIEW_PROVIDER_ADDRESS`, `PREVIEW_PRICE_ATOMIC`, `PREVIEW_DAILY_LIMIT` | optional | Paid preview: on/off, payTo, price (default 0.01 tUSD8), daily ceiling |
 | `X402_FACILITATOR_PRIVATE_KEY` | secret | Facilitator role key; it pays settlement gas. Unset → no facilitator routes |
 | `X402_FACILITATOR_URL` | optional | Use another x402 v2 facilitator instead of the built-in one |
+| `TRUST_PROXY` | default `true` when hosted | Which proxies may set the client address used for rate limits: `true`, `false` or a hop count. Set the hop count if the API is reachable without going through your proxy, because `true` believes any `X-Forwarded-For` |
 | `PYTHON_BIN`, `WORKERS_DIR` | defaults | For the preview transcriber |
 
 **Orchestrator** (`apps/orchestrator/src/config.ts`): `RELAYER_PRIVATE_KEY`, `AGENT_PRIVATE_KEY`, `DEMO_POOL_PRIVATE_KEY` (secrets, or `<ROLE>_KEYSTORE` + `KEYSTORE_PASSWORD_FILE` locally), `QUOTE_TTL_SEC` (60), `ASSIGN_MARGIN_SEC` (25), `TICK_MS`, `RECONCILE_MS`, `APP_URL` (for ERC-8004 feedback URIs).
 
-**Workers** (`workers/`): `CUEWRIGHT_API_URL`, `PROVIDER_API_KEY`, `PROVIDER_ROLE` + `<ROLE>_PRIVATE_KEY`, `PRICE_ATOMIC_PER_MIN`, `MIN_ATOMIC`, `ASR_MODEL` (base), `ASR_THREADS`. Verifier: `VERIFIER_API_KEY`, `VERIFIER_PRIVATE_KEY`, `VERIFIER_MODEL` (tiny), `VERIFIER_ACCEPT_WER` (0.35), `VERIFIER_REJECT_WER` (0.75).
+**Workers** (`workers/`): `CUEWRIGHT_API_URL`, `PROVIDER_API_KEY`, `PROVIDER_ROLE` + `<ROLE>_PRIVATE_KEY`, `PRICE_ATOMIC_PER_MIN`, `MIN_ATOMIC`, `ASR_MODEL` (base), `ASR_THREADS`. Verifier: `VERIFIER_API_KEY`, `VERIFIER_PRIVATE_KEY`, `VERIFIER_MODEL` (tiny). Its accept and reject thresholds are not settings: they come from the policy the buyer signed.
 
 **Web**: `API_ORIGIN` (where `/v1` is proxied), `NEXT_PUBLIC_AEVUM_RPC_URL`, `NEXT_PUBLIC_EXPLORER_URL`.
 
@@ -380,6 +397,7 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 - **Self-hosted infrastructure.** QDay has published no bundler, paymaster, x402 facilitator or ERC-8004 registry for Aevum, so Cuewright runs its own (labelled as such). The bundler is a key that submits `handleOps` after a local simulation, not a public ERC-7769 RPC; there's no paymaster, so gas comes from the account's EntryPoint deposit.
 - **Self-deployed registries are upgradeable by our deployer key.** Nothing in payment trusts them: payouts are bound in ProviderRegistry, which has no admin.
 - **x402 `exact` with EIP-3009 doesn't bind a payment to a URL.** The server binds the first valid payload to one order durably and refuses it anywhere else. The facilitator only settles to allowlisted recipients, so it can't be used as a free gas relay.
+- **Smart accounts from the first factory (`0x2C81…9D68`) are not safe to use.** In those accounts a leaked session key could sign token transfers, spend the native balance on gas, and keep working after an owner change. The current factory (`0x82B4…7110`) fixes all three. Existing accounts can't be upgraded: move any funds out and create a new one. Regular-wallet jobs were never affected.
 - **ScopedAccount is minimal and unaudited.** One owner, session keys scoped to two contracts and five selectors, no upgradeability, no social recovery. Session spending is counted at validation, so a UserOp that validates but then reverts still uses limit (it fails safe).
 - **Verification is automatic.** A separate, smaller verifier model operated by Cuewright re-transcribes each segment and compares word error rate. It catches empty, wrong-language and garbage results, not subtle errors; the owner can reject a segment in review.
 - **Verification is a separate model, not a separate party.** The verifier is a separate verifier model operated by Cuewright with its own key. It is not an outside auditor.
@@ -402,7 +420,7 @@ All on Aevum Testnet, all reproducible with the scripts above. Published runs, i
 3. Open worker onboarding with stake, and ERC-8004 reputation feeding worker selection, with feedback from more than one client.
 4. A paymaster so smart-account owners never hold gas; passkey owners for ScopedAccount.
 5. Human review marketplace for the segments automatic verification can't settle.
-6. Data handling for real customer media: retention controls, regional storage, processing agreements.
+6. Data handling for real customer media: configurable retention, regional storage, processing agreements.
 
 ---
 

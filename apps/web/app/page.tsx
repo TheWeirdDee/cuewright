@@ -198,7 +198,7 @@ export default async function Home() {
         <Reveal>
           <p className="eyebrow">How it works</p>
           <H2 id="how-h" className="mt-3 max-w-[640px]">
-            Three steps, one signature.
+            Three steps, no gas.
           </H2>
         </Reveal>
         <ol className="grid md:grid-cols-3 gap-4 mt-8 [&>*]:min-w-0">
@@ -377,7 +377,7 @@ export default async function Home() {
         <Reveal>
           <HeroFrame className="px-5 sm:px-12 py-14 sm:py-16 text-center">
             <h2 className="text-h1 max-sm:text-[32px] text-balance">Get subtitles you only pay for when they arrive.</h2>
-            <p className="text-ink-2 mt-4 max-w-[540px] mx-auto">Set a budget, sign once, and download the SRT with a receipt for every payment.</p>
+            <p className="text-ink-2 mt-4 max-w-[540px] mx-auto">Set a budget, approve it in your wallet, and download the SRT with a receipt for every payment.</p>
             <div className="flex flex-wrap justify-center gap-3 mt-8">
               <Link href="/app/jobs/new" className="btn btn-primary">
                 Start a job
@@ -520,7 +520,7 @@ const STEPS = [
   },
   {
     title: "Set a budget",
-    body: "Choose the most you'll spend and a deadline, then sign once. Workers can only be paid inside that cap.",
+    body: "Choose the most you'll spend and a deadline, then approve it in your wallet. Workers can only be paid inside that cap.",
     icon: icon("M4 6h12v9H4zM4 9h12M7 12.5h2"),
   },
   {

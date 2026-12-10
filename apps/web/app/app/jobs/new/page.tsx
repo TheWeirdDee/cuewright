@@ -34,6 +34,8 @@ interface Media {
   status: string;
   reject_reason: string | null;
   duration_ms: number | null;
+  source_id?: string | null;
+  retention_at?: string;
   segments: { index: number; startMs: number; endMs: number }[];
 }
 
@@ -132,6 +134,18 @@ function Form() {
     }
   }
 
+  async function removeMedia() {
+    if (!mediaId) return;
+    setError(null);
+    try {
+      await api(`/v1/media/${mediaId}`, { method: "DELETE" });
+      setMediaId(null);
+      setBudget("");
+    } catch (e) {
+      setError(e as Error);
+    }
+  }
+
   async function create() {
     if (!mediaId || capAtomic === null) return;
     setError(null);
@@ -161,16 +175,16 @@ function Form() {
       </div>
       <ol className="grid grid-cols-3 gap-2 mt-6" aria-label="Steps">
         {["Choose audio", "Review cost and budget", "Approve in your wallet"].map((t, i) => (
-          <li key={t} className={`rounded-xl border px-4 py-3 text-small ${i + 1 === step ? "border-copper/60 bg-raise text-ink" : i + 1 < step ? "border-line text-ink-2" : "border-line text-ink-3"}`} aria-current={i + 1 === step ? "step" : undefined}>
+          <li key={t} className={`rounded-xl border px-3 sm:px-4 py-3 text-small ${i + 1 === step ? "border-copper/60 bg-raise text-ink" : i + 1 < step ? "border-line text-ink-2" : "border-line text-ink-3"}`} aria-current={i + 1 === step ? "step" : undefined}>
             <span className="mono text-[12px] block">{i + 1 < step ? "Done" : `Step ${i + 1}`}</span>
             {t}
           </li>
         ))}
       </ol>
 
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 mt-6 items-start">
-        <div className="grid gap-6 min-w-0">
-          <section className="panel p-5 grid gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6 mt-6 items-start">
+        <div className="grid grid-cols-1 gap-6 min-w-0">
+          <section className="panel p-5 grid grid-cols-1 gap-4">
             <h2 className="text-[18px] font-medium">1. Choose audio</h2>
             {samples.data?.length ? (
               <div className="grid gap-2">
@@ -199,14 +213,14 @@ function Form() {
                   const f = e.target.files?.[0];
                   if (f) void upload(f);
                 }}
-                className="text-small"
+                className="text-small w-full min-w-0"
               />
               {uploading ? <Spinner label="Uploading…" /> : null}
             </div>
-            {media.data ? <MediaState m={media.data} /> : null}
+            {media.data ? <MediaState m={media.data} onDelete={removeMedia} /> : null}
           </section>
 
-          <section className={`panel p-5 grid gap-4 ${ready ? "" : "opacity-50 pointer-events-none"}`} aria-disabled={!ready}>
+          <section className={`panel p-5 grid grid-cols-1 gap-4 ${ready ? "" : "opacity-50 pointer-events-none"}`} aria-disabled={!ready}>
             <h2 className="text-[18px] font-medium">2. Review cost and budget</h2>
             {!ready ? <p className="text-small text-ink-3">Choose a recording first. We split it into sections and price each one.</p> : null}
             {ready ? (
@@ -291,10 +305,25 @@ function Form() {
   );
 }
 
-function MediaState({ m }: { m: Media }) {
-  if (m.status === "READY") return <p className="text-small">Ready: <span className="font-medium">{m.file_name}</span>{m.duration_ms ? ` · ${clock(m.duration_ms)}` : ""}</p>;
+function MediaState({ m, onDelete }: { m: Media; onDelete: () => Promise<void> }) {
   if (m.status === "REJECTED") return <ErrorNote message={m.reject_reason ?? "We couldn't read this file."} />;
-  return <Spinner label="Checking the recording…" />;
+  if (m.status !== "READY") return <Spinner label="Checking the recording…" />;
+  return (
+    <div className="grid gap-1 text-small">
+      <p>
+        Ready: <span className="font-medium break-all">{m.file_name}</span>
+        {m.duration_ms ? ` · ${clock(m.duration_ms)}` : ""}
+      </p>
+      {!m.source_id && m.retention_at ? (
+        <p className="text-ink-2">
+          Private to you, and deleted automatically on {new Date(m.retention_at).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.{" "}
+          <button type="button" className="link" onClick={() => void onDelete()}>
+            Delete it now
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function Page({ children }: { children: React.ReactNode }) {

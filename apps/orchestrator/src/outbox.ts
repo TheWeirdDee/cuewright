@@ -5,6 +5,7 @@ import { assignFromQuote } from "./dispatch.ts";
 import { applyEffect, completeJob, expireJob } from "./effects.ts";
 import { fundDemoSession, fundJob, returnDemoFunds } from "./funding.ts";
 import { processMedia } from "./media.ts";
+import { recordWorkerFeedback } from "./reputation.ts";
 import { applyReview, relayRelease, settleResult } from "./settle.ts";
 
 interface OutboxRow {
@@ -19,8 +20,15 @@ const MAX_ATTEMPTS = 12;
 
 /** A preflight revert never reaches reconcile, so apply its effect right away. */
 async function settleIntent(o: Orch, intent: IntentRow | null | undefined) {
-  if (intent?.status === "REVERTED" && intent.chain_nonce === null) await applyEffect(o, intent, null);
+  if (intent?.status === "REVERTED" && intent.chain_nonce === null) {
+    await applyEffect(o, intent, null);
+    await o.relayer.markEffectApplied(intent.id);
+  }
 }
+
+/** Decoding an upload can take minutes, so it runs in its own lane and never holds up payments or assignments. */
+export type Lane = "main" | "media";
+const LOCK_SEC: Record<Lane, number> = { main: 120, media: 20 * 60 };
 
 async function handle(o: Orch, row: OutboxRow): Promise<void> {
   const p = row.payload;
@@ -39,6 +47,8 @@ async function handle(o: Orch, row: OutboxRow): Promise<void> {
       return completeJob(o, String(p.jobId));
     case "job.expire":
       return expireJob(o, String(p.jobId));
+    case "job.feedback":
+      return recordWorkerFeedback(o, String(p.jobId), o.cfg.APP_URL);
     case "job.tick":
       return;
     case "demo.fund":
@@ -53,12 +63,12 @@ async function handle(o: Orch, row: OutboxRow): Promise<void> {
 }
 
 /** Claim and run due outbox items one at a time per worker; SKIP LOCKED lets several orchestrators share the queue. */
-export async function drainOutbox(o: Orch, max = 20): Promise<number> {
+export async function drainOutbox(o: Orch, max = 20, lane: Lane = "main"): Promise<number> {
   let n = 0;
   while (n < max) {
     const [row] = await o.sql<OutboxRow[]>`
-      update outbox set locked_until = now() + interval '120 seconds', attempts = attempts + 1
-      where id = (select id from outbox where done_at is null and due_at <= now() and (locked_until is null or locked_until < now())
+      update outbox set locked_until = now() + make_interval(secs => ${LOCK_SEC[lane]}), attempts = attempts + 1
+      where id = (select id from outbox where done_at is null and due_at <= now() and (kind = 'media.process') = ${lane === "media"} and (locked_until is null or locked_until < now())
                   order by due_at limit 1 for update skip locked)
       returning id, kind, semantic_key, payload, attempts`;
     if (!row) break;

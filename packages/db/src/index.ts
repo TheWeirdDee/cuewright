@@ -6,11 +6,11 @@ import postgres from "postgres";
 export type Sql = postgres.Sql<Record<string, unknown>>;
 export type TxSql = postgres.TransactionSql<Record<string, unknown>>;
 
-export function connect(url: string, opts: { max?: number; app?: string } = {}): Sql {
+export function connect(url: string, opts: { max?: number; app?: string; searchPath?: string } = {}): Sql {
   return postgres(url, {
     max: opts.max ?? 10,
     idle_timeout: 30,
-    connection: { application_name: opts.app ?? "cuewright" },
+    connection: { application_name: opts.app ?? "cuewright", ...(opts.searchPath ? { search_path: opts.searchPath } : {}) },
     types: {
       // numeric(78,0) money stays exact: return as string, callers parse into bigint.
       numeric: { to: 1700, from: [1700], serialize: (v: unknown) => String(v), parse: (v: string) => v },
@@ -49,3 +49,4 @@ export async function withAdvisoryLock<T>(sql: Sql, key: string, fn: (tx: TxSql)
 }
 
 export { workerOutcome } from "./outcomes.ts";
+export { deleteMediaRecords, mediaPastRetention, type MediaDeletion } from "./retention.ts";

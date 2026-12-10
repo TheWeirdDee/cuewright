@@ -3,10 +3,10 @@ import { jobSettlementAbi } from "@cuewright/aevum";
 import type { IntentRow } from "@cuewright/settlement";
 import { formatTusd8 } from "@cuewright/shared";
 import { assemble } from "./artifacts.ts";
-import { emit, enqueue, Later, rangeOf, type Orch } from "./ctx.ts";
+import { emit, Later, rangeOf, type Orch } from "./ctx.ts";
 import { paidMessage } from "./dispatch.ts";
 import { fundedMessage, onFundFailed } from "./funding.ts";
-import { recordWorkerFeedback } from "./reputation.ts";
+import { finalizeJob, OUTCOME_BY_REASON } from "./lifecycle.ts";
 
 interface SegCtx {
   job_id: string;
@@ -48,7 +48,7 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
         const upd = await o.sql`update jobs set status = 'ACTIVE', version = version + 1 where id = ${job.id} and status = 'FUNDING_PENDING' returning id`;
         if (upd.length) await emit(o, job.id, "job.funded", fundedMessage(BigInt(job.cap_atomic)), { txHash: tx, actor: "relayer" });
       } else {
-        await onFundFailed(o, job.id, row.revert_reason);
+        await onFundFailed(o, job.id, parts[1]!, row.revert_reason);
       }
       return;
     }
@@ -69,9 +69,16 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
           await emit(o, c.job_id, prior[0] ? "assignment.replaced" : "assignment.assigned", msg, { segmentIdx: idx, nonce, txHash: tx, data: { amountAtomic: c.amount_atomic } });
         }
       } else {
-        await o.sql`update assignments set state = 'FAILED', failure_code = ${`ASSIGN_REVERTED:${row.revert_reason ?? ""}`.slice(0, 120)}, updated_at = now() where id = ${c.assignment_id}`;
-        await o.sql`update quote_requests set state = 'EXPIRED' where id = (select quote_request_id from assignments where id = ${c.assignment_id})`;
+        // Aevum never reserved this attempt, so it leaves no trace but the audit row: the assignment is removed, this
+        // worker's quote is set aside for a minute, and the same attempt number is asked again.
+        const [a] = await o.sql<{ quote_request_id: string }[]>`
+          delete from assignments where id = ${c.assignment_id} and state = 'CHAIN_PENDING' returning quote_request_id`;
+        if (a) await o.sql`update quote_requests set state = 'DECLINED', created_at = now() where id = ${a.quote_request_id}`;
         await o.sql`update segments set state = 'RETRY_WAIT', updated_at = now() where job_id = ${c.job_id} and idx = ${idx} and state = 'ASSIGN_PENDING'`;
+        await o.agent.archiveReverted(row.semantic_key);
+        if (a && (await jobOpen(o, c.job_id))) {
+          await emit(o, c.job_id, "assignment.refused", `Aevum refused the assignment of ${rangeOf(c)} to ${c.provider_name} (${row.revert_reason ?? "reverted"}). Nothing was reserved or paid; asking again.`, { segmentIdx: idx, nonce });
+        }
         o.log("assign reverted", { key: row.semantic_key, reason: row.revert_reason });
       }
       return;
@@ -100,7 +107,7 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
         await o.sql`update acceptances set status = 'VOID' where result_id = (select id from results where assignment_id = ${c.assignment_id})`;
         await o.sql`update assignments set state = 'REJECTED', failure_code = ${`SETTLE_REVERTED:${row.revert_reason ?? ""}`.slice(0, 120)}, updated_at = now() where id = ${c.assignment_id}`;
         await o.sql`update segments set state = 'REJECTED', updated_at = now() where job_id = ${c.job_id} and idx = ${idx} and state <> 'SETTLED'`;
-        await emit(o, c.job_id, "segment.settle_failed", `Payment for ${rangeOf(c)} didn't go through (${row.revert_reason ?? "reverted"}). Nothing was paid; the segment will be reassigned.`, { segmentIdx: idx, nonce, txHash: tx });
+        if (await jobOpen(o, c.job_id)) await emit(o, c.job_id, "segment.settle_failed", `Payment for ${rangeOf(c)} didn't go through (${row.revert_reason ?? "reverted"}). Nothing was paid; the segment will be reassigned.`, { segmentIdx: idx, nonce, txHash: tx });
       }
       return;
     }
@@ -130,23 +137,10 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
     }
     case "close":
     case "expirejob": {
-      const [job] = await o.sql<{ id: string; demo_session_id: string | null; chain_job_id: string }[]>`select id, demo_session_id, chain_job_id from jobs where chain_job_id = ${parts[1]!}`;
-      if (!job || !ok) return;
-      const cjob = (await o.chain.readContract({ address: o.settlement, abi: jobSettlementAbi, functionName: "getJob", args: [job.chain_job_id as Hex] })) as { paid: bigint; refunded: bigint; settledCount: number; segmentCount: number };
-      const status = kind === "close" ? "COMPLETE" : "EXPIRED";
-      const upd = await o.sql`update jobs set status = ${status}, close_reason = ${kind === "close" ? "completed" : "deadline"}, version = version + 1 where id = ${job.id} and status not in ('COMPLETE', 'EXPIRED', 'CANCELLED') returning id`;
-      if (upd.length) {
-        const msg =
-          kind === "close"
-            ? `Your subtitles are ready. ${formatTusd8(cjob.paid)} paid, ${formatTusd8(cjob.refunded)} returned.`
-            : `This job is incomplete. ${cjob.segmentCount - cjob.settledCount} segments are unresolved. ${formatTusd8(cjob.paid)} paid, ${formatTusd8(cjob.refunded)} returned.`;
-        await emit(o, job.id, kind === "close" ? "job.completed" : "job.expired", msg, { txHash: tx, actor: "relayer", data: { paidAtomic: cjob.paid.toString(), refundAtomic: cjob.refunded.toString() } });
-        await o.sql`update evidence_runs set finished_at = coalesce(finished_at, now()), published = true,
-            totals = ${o.sql.json({ paidAtomic: cjob.paid.toString(), refundAtomic: cjob.refunded.toString(), settled: cjob.settledCount, segments: cjob.segmentCount, closeTx: tx } as never)}
-          where job_id = ${job.id}`;
-        if (job.demo_session_id) await enqueue(o, "demo.return", `demo.return:${job.demo_session_id}`, { demoSessionId: job.demo_session_id }, 5);
-        await recordWorkerFeedback(o, job.id, o.cfg.APP_URL).catch((e) => o.log("feedback not recorded", { jobId: job.id, err: e instanceof Error ? e.message : String(e) }));
-      }
+      const [job] = await o.sql<{ id: string }[]>`select id from jobs where chain_job_id = ${parts[1]!}`;
+      if (!job) return;
+      if (ok) await finalizeJob(o, job.id, kind === "close" ? "COMPLETE" : "EXPIRED", tx);
+      else await o.relayer.archiveReverted(row.semantic_key); // the outbox item retries it, or finds the job closed
       return;
     }
     case "demo.fund": {
@@ -157,31 +151,51 @@ export async function applyEffect(o: Orch, row: IntentRow, receipt: TransactionR
     }
     case "demo.return": {
       if (ok) await o.sql`update demo_sessions set status = 'CLOSED', return_tx = ${tx} where id = ${parts[1]!}`;
+      else await o.relayer.archiveReverted(row.semantic_key); // the demo sweep tries again
       return;
     }
   }
+}
+
+const jobOpen = async (o: Orch, jobId: string) =>
+  (await o.sql`select 1 from jobs where id = ${jobId} and status not in ('COMPLETE', 'EXPIRED', 'CANCELLED')`).length > 0;
+
+const chainState = async (o: Orch, chainJobId: string) =>
+  ((await o.chain.readContract({ address: o.settlement, abi: jobSettlementAbi, functionName: "getJob", args: [chainJobId as Hex] })) as { state: number }).state;
+
+/**
+ * A close or expiry that didn't go through. If the job is closed on chain anyway (someone else closed it, or our own
+ * transaction landed), finish it from chain state; otherwise set the failed attempt aside and try again shortly.
+ */
+async function retryClose(o: Orch, job: { id: string; chain_job_id: string }, key: string, outcome: "COMPLETE" | "EXPIRED", reason: string | null): Promise<never> {
+  if ((await chainState(o, job.chain_job_id)) === 3) {
+    const [cj] = await o.sql<{ close_tx: string | null; close_reason: string | null }[]>`select close_tx, close_reason from chain_jobs where chain_job_id = ${job.chain_job_id}`;
+    await finalizeJob(o, job.id, (cj?.close_reason && OUTCOME_BY_REASON[cj.close_reason]) || outcome, cj?.close_tx ?? null);
+    throw new Later(1, "closed on chain");
+  }
+  await o.relayer.archiveReverted(key);
+  o.log("close did not go through; retrying", { jobId: job.id, key, reason });
+  throw new Later(20, `close reverted: ${reason ?? "unknown"}`);
 }
 
 /** All segments settled: assemble subtitles, then close on chain (refunds the unused budget to the owner in the same transaction). */
 export async function completeJob(o: Orch, jobId: string) {
   const [job] = await o.sql<{ id: string; chain_job_id: string; status: string }[]>`select id, chain_job_id, status from jobs where id = ${jobId}`;
   if (!job || !["ACTIVE", "REVIEW_REQUIRED", "PAUSED"].includes(job.status)) return;
-  const res = await assemble(o, job.id, false);
-  if (res) await emit(o, job.id, "artifacts.ready", `Subtitles assembled: ${res.cues} cues.`, { data: res });
+  const artifacts = await assemble(o, job.id, false);
+  if (artifacts) await emit(o, job.id, "artifacts.ready", `Subtitles assembled: ${artifacts.cues} cues.`, { data: artifacts });
+  const key = `close:${job.chain_job_id}`;
   const data = encodeFunctionData({ abi: jobSettlementAbi, functionName: "closeCompleted", args: [job.chain_job_id as Hex] });
-  const intent = await o.relayer.submit({ semanticKey: `close:${job.chain_job_id}`, kind: "close", jobId: job.id, to: o.settlement, data });
-  if (intent.status === "REVERTED") o.log("close reverted", { jobId, reason: intent.revert_reason });
+  const intent = await o.relayer.submit({ semanticKey: key, kind: "close", jobId: job.id, to: o.settlement, data });
+  if (intent.status === "REVERTED") await retryClose(o, job, key, "COMPLETE", intent.revert_reason);
 }
 
 /** Job deadline passed: anyone may close it; the owner gets every unpaid unit back. Keep partial output. */
 export async function expireJob(o: Orch, jobId: string) {
-  const [job] = await o.sql<{ id: string; chain_job_id: string; status: string; deadline_at: Date }[]>`select id, chain_job_id, status, deadline_at from jobs where id = ${jobId}`;
+  const [job] = await o.sql<{ id: string; chain_job_id: string; status: string }[]>`select id, chain_job_id, status from jobs where id = ${jobId}`;
   if (!job || ["COMPLETE", "EXPIRED", "CANCELLED"].includes(job.status)) return;
-  await assemble(o, job.id, true);
+  const key = `expirejob:${job.chain_job_id}`;
   const data = encodeFunctionData({ abi: jobSettlementAbi, functionName: "expireJob", args: [job.chain_job_id as Hex] });
-  const intent = await o.relayer.submit({ semanticKey: `expirejob:${job.chain_job_id}`, kind: "expirejob", jobId: job.id, to: o.settlement, data });
-  if (intent.status === "REVERTED" && intent.revert_reason?.includes("TooEarly")) {
-    await o.relayer.forgetPreflightRevert(`expirejob:${job.chain_job_id}`);
-    throw new Later(15, "job deadline not yet reached on chain");
-  }
+  const intent = await o.relayer.submit({ semanticKey: key, kind: "expirejob", jobId: job.id, to: o.settlement, data });
+  if (intent.status === "REVERTED") await retryClose(o, job, key, "EXPIRED", intent.revert_reason);
 }

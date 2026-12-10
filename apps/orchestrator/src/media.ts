@@ -29,16 +29,18 @@ export async function processMedia(o: Orch, mediaId: string): Promise<void> {
   if (code !== 0 || !out.segments) {
     const reason = out.error ? (MESSAGES[out.error.code] ?? out.error.message) : "We couldn't read an audio track from this file. Choose a supported recording.";
     o.log("media rejected", { mediaId, code, err: out.error?.code ?? stderr.slice(-300) });
-    await o.sql`update media set status = 'REJECTED', reject_reason = ${reason}, updated_at = now() where id = ${mediaId}`;
+    await o.sql`update media set status = 'REJECTED', reject_reason = ${reason}, updated_at = now() where id = ${mediaId} and status = 'VERIFYING'`;
     // A rejected upload can't be used for anything, so its bytes aren't kept.
     await rm(outDir, { recursive: true, force: true });
     return;
   }
   await writeFile(`${outDir}/manifest.json`, JSON.stringify(out));
   const info = (out.info ?? {}) as { codec?: string; track?: number };
-  await o.sql`update media set status = 'READY', duration_ms = ${out.durationMs!}, codec = ${info.codec ?? null}, sample_rate = 16000,
+  const kept = await o.sql`update media set status = 'READY', duration_ms = ${out.durationMs!}, codec = ${info.codec ?? null}, sample_rate = 16000,
       audio_track = ${info.track ?? 0}, waveform_key = ${`media/${mediaId}/waveform.json`}, updated_at = now()
-    where id = ${mediaId}`;
+    where id = ${mediaId} and status = 'VERIFYING' returning id`;
+  // Deleted by its owner while it was being read: don't leave the decoded copy behind.
+  if (!kept.length) await rm(outDir, { recursive: true, force: true });
 }
 
 export function run(cmd: string, args: string[], cwd: string, timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string }> {

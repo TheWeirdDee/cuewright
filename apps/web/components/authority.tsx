@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useBalance, useSendTransaction, useSwitchChain } from "wagmi";
 import type { Hex } from "viem";
 import { api, ApiError, type JobSnapshot } from "@/lib/api";
@@ -32,7 +33,7 @@ export function AuthorityPanel({ job, ownerControls }: { job: JobSnapshot; owner
             What Cuewright&apos;s agent may do on this job
           </h2>
         </div>
-        <span className={`pill h-7 text-[12px] ${revoked ? "!text-fail" : closed ? "" : "!text-paid"}`}>{status}</span>
+        <span className={`pill h-7 text-[12px] ${status === "Active" ? "!text-paid" : revoked && !closed ? "!text-fail" : status === "Expired" ? "!text-hold" : ""}`}>{status}</span>
       </div>
 
       <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4 mt-5 text-small">
@@ -61,6 +62,7 @@ export function AuthorityPanel({ job, ownerControls }: { job: JobSnapshot; owner
         this list, or touch your wallet.
       </p>
 
+      {ownerControls && !closed && !revoked && ["ACTIVE", "REVIEW_REQUIRED", "PAUSED"].includes(job.status) ? <PauseControl job={job} /> : null}
       {ownerControls && !closed ? <OwnerActions job={job} revoked={revoked} /> : null}
     </section>
   );
@@ -71,6 +73,39 @@ function Item({ k, children }: { k: string; children: React.ReactNode }) {
     <div className="min-w-0">
       <dt className="text-ink-3 text-[12px]">{k}</dt>
       <dd className="mt-0.5 break-words">{children}</dd>
+    </div>
+  );
+}
+
+/** Stops new assignments without a transaction. Work already reserved on Aevum may still finish and be paid. */
+function PauseControl({ job }: { job: JobSnapshot }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const paused = job.status === "PAUSED";
+  async function toggle() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/v1/jobs/${job.id}/${paused ? "resume" : "pause"}`, { method: "POST", json: {} });
+      await qc.invalidateQueries();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Can't reach the server. Your job is unchanged.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-5 border-t border-line pt-5 grid gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button className="btn btn-secondary h-10" disabled={busy} onClick={() => void toggle()}>
+          {busy ? (paused ? "Resuming…" : "Pausing…") : paused ? "Resume job" : "Pause job"}
+        </button>
+        <span className="text-[12px] text-ink-3">
+          {paused ? "No new work is assigned while paused. The deadline still applies." : "Stops new assignments. Free, no wallet needed; work in progress may still finish."}
+        </span>
+      </div>
+      {error ? <ErrorNote message={error} /> : null}
     </div>
   );
 }

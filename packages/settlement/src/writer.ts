@@ -2,6 +2,8 @@ import type { Sql } from "@cuewright/db";
 import {
   BaseError,
   ContractFunctionRevertedError,
+  ExecutionRevertedError,
+  InsufficientFundsError,
   decodeErrorResult,
   keccak256,
   type Abi,
@@ -29,6 +31,17 @@ export interface IntentRow {
   block_number: bigint | null;
   revert_reason: string | null;
   attempts: number;
+}
+
+/**
+ * The chain could not be asked (timeout, rate limit, node error, signer out of gas). Nothing was recorded, so the
+ * caller simply tries again later; it is never treated as the contract refusing the call.
+ */
+export class TransientChainError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TransientChainError";
+  }
 }
 
 export interface SubmitInput {
@@ -72,6 +85,8 @@ export class ChainWriter {
       gas = gas ?? (est * 13n) / 10n + 10_000n;
     } catch (e) {
       const reason = this.decodeRevert(e);
+      // Only a real contract revert is final. A timeout or a node error says nothing about the call itself.
+      if (!isExecutionRevert(e)) throw new TransientChainError(`${input.kind} preflight did not complete: ${reason}`);
       const [row] = await this.sql<IntentRow[]>`
         insert into tx_intents (semantic_key, kind, job_id, signer, to_address, calldata, payload_hash, status, revert_reason, attempts)
         values (${input.semanticKey}, ${input.kind}, ${input.jobId ?? null}, ${signer}, ${input.to.toLowerCase()}, ${input.data},
@@ -121,6 +136,24 @@ export class ChainWriter {
     return rows.length > 0;
   }
 
+  /**
+   * Move a reverted intent out of the way so the same action can be submitted again under its key (for example an
+   * expiry tried before the chain clock passed, or a funding attempt the owner signs again). The reverted row stays
+   * in the table, renamed, as an audit record. Only REVERTED rows move; nothing broadcast and pending is touched.
+   */
+  async archiveReverted(semanticKey: string, minAgeSec = 0): Promise<boolean> {
+    const rows = await this.sql`
+      update tx_intents set semantic_key = semantic_key || ':void:' || left(id::text, 8), updated_at = now()
+      where semantic_key = ${semanticKey} and status = 'REVERTED' and updated_at <= now() - make_interval(secs => ${minAgeSec})
+      returning id`;
+    return rows.length > 0;
+  }
+
+  /** Record that a final outcome's off-chain consequences have been applied, so reconcile doesn't apply them again. */
+  async markEffectApplied(id: string): Promise<void> {
+    await this.sql`update tx_intents set effect_applied_at = now() where id = ${id} and effect_applied_at is null`;
+  }
+
   async get(semanticKey: string): Promise<IntentRow | undefined> {
     const rows = await this.sql<IntentRow[]>`select * from tx_intents where semantic_key = ${semanticKey}`;
     return rows[0];
@@ -141,18 +174,22 @@ export class ChainWriter {
     }
   }
 
-  /** Advance every non-final intent of this signer: confirm, detect reverts, rebroadcast identical raw bytes. */
+  /**
+   * Advance every non-final intent of this signer: confirm, detect reverts, rebroadcast identical raw bytes. Then apply
+   * the consequences of every final outcome not applied yet. An outcome is marked applied only after onFinal returns,
+   * so a crash or an error in between is retried on the next pass instead of being lost.
+   */
   async reconcile(onFinal?: (row: IntentRow, receipt: TransactionReceipt | null) => Promise<void>): Promise<void> {
     const signer = this.account.address.toLowerCase();
     const rows = await this.sql<IntentRow[]>`
       select * from tx_intents where signer = ${signer} and status in ('SIGNED', 'BROADCAST', 'UNKNOWN', 'INCLUDED') order by chain_nonce`;
-    if (!rows.length) return;
-    const head = await this.client.getBlockNumber();
+    const head = rows.length ? await this.client.getBlockNumber() : 0n;
     for (const row of rows) {
       const receipt = await this.client.getTransactionReceipt({ hash: row.tx_hash as Hex }).catch(() => null);
       if (!receipt) {
         const ageMs = Date.now() - new Date((row as IntentRow & { updated_at?: Date }).updated_at ?? 0).getTime();
-        if (row.status === "SIGNED" || row.status === "UNKNOWN" || (ageMs > 30_000 && row.attempts < 20)) await this.broadcast(row);
+        // Keep rebroadcasting the identical bytes while the transaction is unseen; the nonce can't be reused anyway.
+        if (row.status === "SIGNED" || row.status === "UNKNOWN" || ageMs > 30_000) await this.broadcast(row);
         continue;
       }
       const depth = head - receipt.blockNumber;
@@ -160,7 +197,6 @@ export class ChainWriter {
         const reason = await this.replayRevert(row, receipt.blockNumber);
         await this.sql`update tx_intents set status = 'REVERTED', block_number = ${receipt.blockNumber.toString()}, block_hash = ${receipt.blockHash},
           gas_used = ${receipt.gasUsed.toString()}, revert_reason = ${reason}, updated_at = now() where id = ${row.id}`;
-        await onFinal?.({ ...row, status: "REVERTED", revert_reason: reason }, receipt);
       } else if (depth >= BigInt(this.opts.confirmations)) {
         // Re-check the block is still canonical before declaring confirmation.
         const block = await this.client.getBlock({ blockNumber: receipt.blockNumber });
@@ -170,9 +206,24 @@ export class ChainWriter {
         }
         await this.sql`update tx_intents set status = 'CONFIRMED', block_number = ${receipt.blockNumber.toString()}, block_hash = ${receipt.blockHash},
           gas_used = ${receipt.gasUsed.toString()}, last_error = null, updated_at = now() where id = ${row.id}`;
-        await onFinal?.({ ...row, status: "CONFIRMED", block_number: receipt.blockNumber }, receipt);
       } else if (row.status !== "INCLUDED") {
         await this.sql`update tx_intents set status = 'INCLUDED', block_number = ${receipt.blockNumber.toString()}, block_hash = ${receipt.blockHash}, updated_at = now() where id = ${row.id}`;
+      }
+    }
+    if (!onFinal) return;
+    // Mined outcomes whose consequences aren't applied yet (just finalised above, or left over from a crash).
+    // Preflight reverts (never signed) are applied by whoever submitted them.
+    const pending = await this.sql<IntentRow[]>`
+      select * from tx_intents where signer = ${signer} and status in ('CONFIRMED', 'REVERTED') and effect_applied_at is null
+        and chain_nonce is not null order by chain_nonce limit 50`;
+    for (const row of pending) {
+      try {
+        const receipt = await this.client.getTransactionReceipt({ hash: row.tx_hash as Hex });
+        await onFinal(row, receipt);
+        await this.markEffectApplied(row.id);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        await this.sql`update tx_intents set last_error = ${`effect: ${msg}`.slice(0, 500)} where id = ${row.id}`;
       }
     }
   }
@@ -202,6 +253,17 @@ export class ChainWriter {
     }
     return e instanceof Error ? e.message : String(e);
   }
+}
+
+/** True only when the node ran the call and the contract reverted; false for timeouts, rate limits and node errors. */
+export function isExecutionRevert(e: unknown): boolean {
+  if (e instanceof BaseError) {
+    if (e.walk((x) => x instanceof InsufficientFundsError)) return false;
+    if (e.walk((x) => x instanceof ContractFunctionRevertedError || x instanceof ExecutionRevertedError)) return true;
+  }
+  if (findRevertData(e)) return true;
+  const msg = e instanceof Error ? e.message : String(e);
+  return /execution reverted|reverted with|revert(ed)?:/i.test(msg) && !/timeout|timed out|fetch failed|ECONN|429|503|rate limit/i.test(msg);
 }
 
 function findRevertData(e: unknown): Hex | undefined {

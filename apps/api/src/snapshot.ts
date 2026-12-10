@@ -5,7 +5,7 @@ import type { Ctx } from "./context.ts";
 /** Everything the job screen needs, derived from the DB projection and canonical chain events. */
 export async function jobSnapshot(ctx: Ctx, jobId: string) {
   const [job] = await ctx.sql<Record<string, unknown>[]>`
-    select j.*, m.duration_ms as media_duration_ms, m.source_id, m.source_attribution, m.source_license, m.source_url
+    select j.*, m.duration_ms as media_duration_ms, m.source_id, m.source_attribution, m.source_license, m.source_url, m.retention_at, m.status as media_status
     from jobs j join media m on m.id = j.media_id where j.id = ${jobId}`;
   if (!job) return null;
   const segments = await ctx.sql<Record<string, unknown>[]>`
@@ -53,6 +53,8 @@ export async function jobSnapshot(ctx: Ctx, jobId: string) {
     source: job.source_id
       ? { id: job.source_id, attribution: job.source_attribution, license: job.source_license, url: job.source_url }
       : null,
+    /** When the recording and its transcripts are deleted automatically; null once deleted, or for the public demo sample. */
+    retentionAt: job.demo_session_id || job.media_status === "DELETED" ? null : job.retention_at,
     isDemo: Boolean(job.demo_session_id),
     stallScenario: job.stall_scenario ?? null,
     accounting: cj

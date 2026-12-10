@@ -4,7 +4,7 @@ Run: python -m cuewright_workers.verifier
 Env: CUEWRIGHT_API_URL, VERIFIER_API_KEY, VERIFIER role key (VERIFIER_KEYSTORE + KEYSTORE_PASSWORD_FILE or
 VERIFIER_PRIVATE_KEY), AEVUM_RPC_URL, VERIFIER_MODEL (tiny).
 
-Checks (policy cuewright.policy.v1):
+Checks (the policy document the buyer signed; its hash must match the mandate or nothing is signed):
   structural: binding to job/segment/attempt/audio, timestamps inside the clip, ordering, text sanity;
   chain: the attempt is still the active reserved attempt on JobSettlement and the payout/amount match;
   semantic: a second transcript from a different pinned model must broadly agree (word error rate),
@@ -29,9 +29,18 @@ from eth_utils import keccak
 from . import asr, chain
 from .api_client import Api, ApiError
 
-ACCEPT_WER = float(os.environ.get("VERIFIER_ACCEPT_WER", "0.35"))
-REJECT_WER = float(os.environ.get("VERIFIER_REJECT_WER", "0.75"))
-MAX_CHARS_PER_SEC = 35.0
+# Only for jobs signed under cuewright.policy.v1, which didn't state its thresholds.
+V1_THRESHOLDS = {"acceptMaxWer": 0.35, "rejectMinWer": 0.75, "maxCharsPerSec": 35}
+
+
+def policy_hash(policy: dict) -> str:
+    """keccak256 of the policy's canonical JSON, as signed by the buyer (packages/shared canonicalJson + textDigest)."""
+    return "0x" + keccak(json.dumps(policy, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hex()
+
+
+def thresholds(policy: dict) -> tuple[float, float, float]:
+    src = V1_THRESHOLDS if policy.get("version") == "cuewright.policy.v1" else policy
+    return float(src["acceptMaxWer"]), float(src["rejectMinWer"]), float(src["maxCharsPerSec"])
 
 
 def log(msg: str, **kw) -> None:
@@ -103,6 +112,10 @@ class Verifier:
 
     def decide(self, t: dict) -> dict:
         exp = t["expected"]
+        policy = t.get("policy") or {}
+        if policy_hash(policy) != str(exp["policyHash"]).lower():
+            return {"decision": "REJECT", "reason": "the acceptance policy differs from the one the buyer signed", "metrics": {}, "structuralErrors": ["policy hash mismatch"]}
+        accept_wer, reject_wer, max_cps = thresholds(policy)
         clip = self.api.download(t["clip"]["url"])
         raw = self.api.download(t["result"]["url"])
         errors: list[str] = []
@@ -143,13 +156,13 @@ class Verifier:
 
         if len(ref_words) >= 5 and len(hyp_words) == 0:
             return {"decision": "REJECT", "reason": "speech in the clip has no transcript", "metrics": metrics, "structuralErrors": []}
-        if cps > MAX_CHARS_PER_SEC:
+        if cps > max_cps:
             return {"decision": "REJECT", "reason": "implausibly dense text for the audio length", "metrics": metrics, "structuralErrors": []}
-        if score > REJECT_WER:
+        if score > reject_wer:
             return {"decision": "REJECT", "reason": "transcript does not match the audio", "metrics": metrics, "structuralErrors": []}
-        if score > ACCEPT_WER and not t.get("reviewApproved"):
+        if score > accept_wer and not t.get("reviewApproved"):
             return {"decision": "REVIEW", "reason": "The two transcripts disagree.", "metrics": metrics, "structuralErrors": []}
-        reason = "approved by the owner after review" if score > ACCEPT_WER else "passed structural, chain and transcript-agreement checks"
+        reason = "approved by the owner after review" if score > accept_wer else "passed structural, chain and transcript-agreement checks"
 
         valid_until = min(int(exp["chainDeadline"]), int(time.time()) + 120)
         msg = {

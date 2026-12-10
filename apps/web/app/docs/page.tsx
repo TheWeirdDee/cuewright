@@ -26,7 +26,7 @@ curl -s $CUEWRIGHT/v1/providers        # price, model, ERC-8004 id and on-chain 
     id: "evidence",
     title: "Read a finished run",
     body: "Every published run carries its snapshot and the on-chain events behind it. Subtitle files are public for licensed samples only.",
-    code: `curl -s $CUEWRIGHT/v1/evidence/latest
+    code: `curl -s $CUEWRIGHT/v1/evidence/latest   # the id of the newest finished run
 curl -s $CUEWRIGHT/v1/evidence/<runId>
 curl -s $CUEWRIGHT/v1/evidence/<runId>/files/srt`,
   },

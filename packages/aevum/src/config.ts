@@ -11,7 +11,7 @@ export const TUSD8_EIP712 = { name: "tUSD8", version: "2" } as const;
 export const ENTRYPOINT_V07 = getAddress("0x0000000071727De22E5E9d8BAf0edAc6f37da032");
 export const MAX_LOG_RANGE = 1000n;
 /** Factory for Cuewright's ScopedAccount (ERC-4337 v0.7 account with scoped session keys), bound to tUSD8 and JobSettlement. */
-export const SCOPED_ACCOUNT_FACTORY_ADDRESS = getAddress("0x2C81CC43c49fc8C150E82f015408b5bf4d019D68");
+export const SCOPED_ACCOUNT_FACTORY_ADDRESS = getAddress("0x82B44d83AF98EfD14aC02D224cd06A6CFFED7110");
 /** Self-deployed ERC-8004 reference registries (contracts/deployments/aevum-testnet.json), not a QDay service. */
 export const IDENTITY_REGISTRY_ADDRESS = getAddress("0xD0Ec886B9C1B55577f9306647110C3b2fc371192");
 export const REPUTATION_REGISTRY_ADDRESS = getAddress("0x2d039ce8f0c528118876780423Bb56FA43101c47");

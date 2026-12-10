@@ -73,10 +73,14 @@
     "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
     "entryPointVersion": "v0.7 (canonical address; code present on Aevum, not deployed by Cuewright)",
     "scopedAccountFactory": {
-      "address": "0x2C81CC43c49fc8C150E82f015408b5bf4d019D68",
-      "tx": "0xb1b6c43872acbe8fd1e8f74bd9534db1e2ea39ed86a06fc8ba427abd3021cf52",
-      "block": 5283902,
+      "address": "0x82B44d83AF98EfD14aC02D224cd06A6CFFED7110",
+      "tx": "0x2885b76b5bfb3df69fa8e981cf9583ac72f81d8011fd126768fb680b0404148d",
+      "block": 5337828,
       "verified": "blockscout"
+    },
+    "supersedes": {
+      "address": "0x2C81CC43c49fc8C150E82f015408b5bf4d019D68",
+      "reason": "Accounts from the old factory let a session key sign ERC-1271 messages, spend the native balance on gas, and outlive an owner change. Do not use."
     },
     "boundTo": {
       "token": "0x456569838f1d43009A91ebA4263147Afd7233483",

@@ -106,6 +106,8 @@ export interface JobSnapshot {
   mediaDurationMs: number;
   source: { id: string; attribution: string; license: string; url: string } | null;
   isDemo: boolean;
+  /** When the recording and subtitles are deleted automatically; null for the demo sample or once deleted. */
+  retentionAt?: string | null;
   accounting: { funded: string; paid: string; reserved: string; refunded: string; state: string; epoch: string; fundingTx: string | null; closeTx: string | null } | null;
   segments: Segment[];
   attempts: Attempt[];

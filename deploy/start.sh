@@ -2,6 +2,8 @@
 # Starts the processes for one Railway service. Exits when any of them exits, so the platform restarts it.
 set -euo pipefail
 cd /app
+# Pass a stop request on to every process, so a restart lets them finish the step they are on.
+trap 'kill -TERM $(jobs -p) 2>/dev/null || true; wait; exit 0' TERM INT
 export APP_ENV=hosted WORKERS_DIR=/app/workers PYTHON_BIN=python
 case "${SERVICE:?SERVICE is required}" in
   core)
