@@ -1,0 +1,49 @@
+{
+  "id": "librispeech-1272-128104",
+  "title": "LibriSpeech reading, speaker 1272, chapter 128104",
+  "fileName": "librispeech-1272-128104.wav",
+  "durationMs": 79205,
+  "sha256": "6ba0586798db8934759af67acfb987fc0e78f7a3590e8475b8ba271021d22d1a",
+  "license": "CC BY 4.0",
+  "attribution": "LibriSpeech ASR corpus (Panayotov, Chen, Povey, Khudanpur, 2015), from LibriVox public-domain audiobooks. Consecutive utterances concatenated with 350 ms gaps.",
+  "sourceUrl": "https://huggingface.co/datasets/hf-internal-testing/librispeech_asr_dummy/tree/5be91486e11a2d616f4ec5db8d3fd248585ac07a",
+  "language": "en",
+  "utterances": [
+    {
+      "id": "1272-128104-0000",
+      "startMs": 0,
+      "endMs": 5855
+    },
+    {
+      "id": "1272-128104-0001",
+      "startMs": 6205,
+      "endMs": 11020
+    },
+    {
+      "id": "1272-128104-0002",
+      "startMs": 11370,
+      "endMs": 23855
+    },
+    {
+      "id": "1272-128104-0003",
+      "startMs": 24205,
+      "endMs": 34105
+    },
+    {
+      "id": "1272-128104-0004",
+      "startMs": 34455,
+      "endMs": 63855
+    },
+    {
+      "id": "1272-128104-0005",
+      "startMs": 64205,
+      "endMs": 73215
+    },
+    {
+      "id": "1272-128104-0006",
+      "startMs": 73565,
+      "endMs": 79205
+    }
+  ],
+  "referenceText": "MISTER QUILTER IS THE APOSTLE OF THE MIDDLE CLASSES AND WE ARE GLAD TO WELCOME HIS GOSPEL NOR IS MISTER QUILTER'S MANNER LESS INTERESTING THAN HIS MATTER HE TELLS US THAT AT THIS FESTIVE SEASON OF THE YEAR WITH CHRISTMAS AND ROAST BEEF LOOMING BEFORE US SIMILES DRAWN FROM EATING AND ITS RESULTS OCCUR MOST READILY TO THE MIND HE HAS GRAVE DOUBTS WHETHER SIR FREDERICK LEIGHTON'S WORK IS REALLY GREEK AFTER ALL AND CAN DISCOVER IN IT BUT LITTLE OF ROCKY ITHACA LINNELL'S PICTURES ARE A SORT OF UP GUARDS AND AT EM PAINTINGS AND MASON'S EXQUISITE IDYLLS ARE AS NATIONAL AS A JINGO POEM MISTER BIRKET FOSTER'S LANDSCAPES SMILE AT ONE MUCH IN THE SAME WAY THAT MISTER CARKER USED TO FLASH HIS TEETH AND MISTER JOHN COLLIER GIVES HIS SITTER A CHEERFUL SLAP ON THE BACK BEFORE HE SAYS LIKE A SHAMPOOER IN A TURKISH BATH NEXT MAN IT IS OBVIOUSLY UNNECESSARY FOR US TO POINT OUT HOW LUMINOUS THESE CRITICISMS ARE HOW DELICATE IN EXPRESSION ON THE GENERAL PRINCIPLES OF ART MISTER QUILTER WRITES WITH EQUAL LUCIDITY"
+}
