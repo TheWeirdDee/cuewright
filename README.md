@@ -5,6 +5,7 @@
 An owner signs one mandate: a spending cap, a most-per-segment price, the workers the agent may hire, how many attempts a segment gets, and when the authority ends. Cuewright's agent splits the recording into segments, buys each segment from a registered worker at a signed quote, and pays only for results that a second speech model, run by Cuewright as an agreement check, accepts. If a worker stalls, the agent reassigns the segment and the stalled worker is never paid for it. Whatever isn't spent comes back to the owner when the job closes. Every payment, refund and reassignment is an Aevum transaction anyone can check.
 
 - Live site: **https://cuewright-six.vercel.app** (Aevum Testnet, test tUSD8 only, no real funds)
+- Demo video: [Watch the 2:40 walkthrough on YouTube](https://youtu.be/4pSOkOskzHQ)
 - Try it without a wallet: [/demo](https://cuewright-six.vercel.app/demo) runs a real job from a labelled, server-held test wallet
 - Check a run's payments yourself: `make judge-verify RUN_ID=run_ea9d006d6402 CUEWRIGHT_URL=https://cuewright-six.vercel.app`
 

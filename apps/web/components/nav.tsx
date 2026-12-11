@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Mark } from "./mark";
+import { useNavMotion } from "./nav-motion";
 
 const NAV = [
+  { href: "/", label: "Home" },
   { href: "/evidence", label: "Evidence" },
   { href: "/preview", label: "Preview" },
   { href: "/docs", label: "Docs" },
@@ -16,6 +18,8 @@ const active = (path: string, href: string) => path === href || path.startsWith(
 export function Header() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const { menu, trigger } = useNavMotion(open, close, 768);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => setOpen(false), [path]);
@@ -39,12 +43,12 @@ export function Header() {
       }`}
     >
       <div className="mx-auto max-w-[1180px] px-4 sm:px-5 h-16 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2.5 text-[20px] font-medium tracking-[-0.045em]" aria-label="Cuewright home">
+        <Link href="/" className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.045em]" aria-label="Cuewright home">
           <Mark />
           Cuewright
         </Link>
 
-        <nav aria-label="Main" className="max-sm:hidden flex items-center gap-1 rounded-full border border-line bg-chrome/80 p-1 backdrop-blur">
+        <nav aria-label="Main" className="max-md:hidden flex items-center gap-1 rounded-full border border-line bg-chrome/80 p-1 backdrop-blur">
           {NAV.map((n) => {
             const on = active(path, n.href);
             return (
@@ -52,7 +56,7 @@ export function Header() {
                 key={n.href}
                 href={n.href}
                 aria-current={on ? "page" : undefined}
-                className={`relative rounded-full px-3.5 py-1.5 text-[13px] transition-colors duration-150 ${
+                className={`relative rounded-full px-4 py-2 text-[16px] font-semibold tracking-[-0.025em] transition-colors duration-150 ${
                   on ? "bg-raise text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] border border-line-2" : "text-ink-2 hover:text-ink border border-transparent"
                 }`}
               >
@@ -63,12 +67,13 @@ export function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link href="/app/jobs/new" className="btn btn-primary h-9 px-4 text-[13px]">
+          <Link href="/app/jobs/new" className="max-sm:hidden btn btn-primary min-h-11 px-3 sm:px-4 text-[14px] font-semibold">
             Start a job
           </Link>
           <button
             type="button"
-            className="sm:hidden inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line-2 bg-raise"
+            ref={trigger}
+            className="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-raise"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -82,14 +87,15 @@ export function Header() {
       </div>
 
       {open ? (
-        <nav id="mobile-nav" aria-label="Mobile" className="sm:hidden border-t border-line px-5 pb-5 pt-3 intro">
-          <ul className="grid gap-1">
-            {[...NAV, { href: "/demo", label: "Run the live demo" }, { href: "/app", label: "Your jobs" }].map((n) => (
+        <div ref={menu} id="mobile-nav" data-lenis-prevent className="mobile-menu md:hidden border-t border-line px-4 pb-6 pt-4">
+        <nav aria-label="Mobile">
+          <ul className="grid gap-2">
+            {[{ href: "/app/jobs/new", label: "Start a job" }, ...NAV, { href: "/demo", label: "Run the live demo" }, { href: "/app", label: "Your jobs" }].map((n) => (
               <li key={n.href}>
                 <Link
                   href={n.href}
                   aria-current={active(path, n.href) ? "page" : undefined}
-                  className={`block rounded-xl px-3 py-3 text-body ${active(path, n.href) ? "bg-raise text-ink" : "text-ink-2"}`}
+                  className={`block rounded-xl px-3 py-3 text-[24px] font-semibold tracking-[-0.035em] ${active(path, n.href) ? "bg-raise text-ink" : "text-ink-2"}`}
                 >
                   {n.label}
                 </Link>
@@ -97,6 +103,7 @@ export function Header() {
             ))}
           </ul>
         </nav>
+        </div>
       ) : null}
     </header>
   );

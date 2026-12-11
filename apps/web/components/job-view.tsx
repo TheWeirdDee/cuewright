@@ -599,7 +599,7 @@ function SegmentDrawer({ view, job, onClose }: { view: SegmentView; job: JobSnap
   return (
     <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-labelledby="drawer-h">
       <button className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-default" aria-label="Close" onClick={onClose} tabIndex={-1} />
-      <div ref={ref} tabIndex={-1} className="absolute right-0 top-0 h-full w-full max-w-[420px] bg-chrome border-l border-line shadow-[-20px_0_60px_rgb(0_0_0/0.6)] p-6 overflow-y-auto outline-none">
+      <div ref={ref} data-lenis-prevent tabIndex={-1} className="absolute right-0 top-0 h-full w-full max-w-[420px] bg-chrome border-l border-line shadow-[-20px_0_60px_rgb(0_0_0/0.6)] p-6 overflow-y-auto outline-none">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="eyebrow">Segment {view.segment.index + 1}</p>

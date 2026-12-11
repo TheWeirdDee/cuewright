@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import { api, setCsrf } from "@/lib/api";
 import { useMe } from "@/lib/session";
 import { addressUrl, shortHash } from "@/lib/format";
 import { Mark } from "./mark";
+import { useNavMotion } from "./nav-motion";
 
 type Item = { href: string; label: string; icon: keyof typeof ICONS; exact?: boolean; external?: boolean };
 
@@ -65,6 +66,8 @@ function isActive(path: string, it: Item) {
 export function Workspace({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const { menu, trigger } = useNavMotion(open, close, 1024);
   useEffect(() => setOpen(false), [path]);
 
   const nav = (
@@ -80,7 +83,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                   <Link
                     href={it.href}
                     aria-current={on ? "page" : undefined}
-                    className={`flex items-center gap-2.5 rounded-lg px-3 h-8 text-[14px] transition-colors duration-150 ${
+                    className={`flex items-center gap-2.5 rounded-lg px-3 min-h-11 py-2 text-[16px] font-semibold tracking-[-0.025em] transition-colors duration-150 ${
                       on ? "bg-raise text-ink border border-line-2" : "text-ink-2 hover:text-ink hover:bg-surface border border-transparent"
                     }`}
                   >
@@ -99,25 +102,26 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
       {/* Desktop sidebar */}
       <aside className="max-lg:hidden sticky top-0 h-dvh flex flex-col border-r border-line bg-chrome px-3 py-4">
-        <Link href="/" className="flex items-center gap-2.5 px-3 h-10 text-[18px] font-medium tracking-[-0.045em]" aria-label="Cuewright home">
+        <Link href="/" className="flex items-center gap-2.5 px-3 h-10 text-[22px] font-bold tracking-[-0.045em]" aria-label="Cuewright home">
           <Mark /> Cuewright
         </Link>
-        <div className="mt-4 flex-1 min-h-0 overflow-y-auto">{nav}</div>
+        <div data-lenis-prevent className="mt-4 flex-1 min-h-0 overflow-y-auto">{nav}</div>
         <Account />
       </aside>
 
       {/* Mobile top bar */}
       <div className="lg:hidden sticky top-0 z-40 border-b border-line bg-black/80 backdrop-blur-xl">
-        <div className="flex items-center justify-between h-14 px-4">
-          <Link href="/" className="flex items-center gap-2 text-[17px] font-medium tracking-[-0.045em]">
+        <div className="flex items-center justify-between h-16 px-4">
+          <Link href="/" className="flex items-center gap-2 text-[21px] font-bold tracking-[-0.045em]">
             <Mark /> Cuewright
           </Link>
           <button
             type="button"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line-2 bg-raise"
+            ref={trigger}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line-2 bg-raise"
             aria-expanded={open}
             aria-controls="ws-nav"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -129,7 +133,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         {open ? (
-          <div id="ws-nav" className="border-t border-line px-3 pt-3 pb-4 max-h-[80dvh] overflow-y-auto">
+          <div ref={menu} id="ws-nav" data-lenis-prevent className="mobile-menu border-t border-line px-3 pt-4 pb-6">
             {nav}
             <div className="mt-4">
               <Account />
@@ -139,9 +143,12 @@ export function Workspace({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="min-w-0 flex flex-col">
-        <div className="border-b border-line bg-chrome/60 text-[12px] text-ink-3 px-5 h-9 flex items-center gap-2">
+        <div className="border-b border-line bg-chrome/60 text-[12px] text-ink-3 px-4 sm:px-5 min-h-10 py-2 flex items-center gap-2 leading-5">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-hold" aria-hidden="true" />
           Aevum Testnet. Test tUSD8 only, no real money.
+        </div>
+        <div className="px-4 sm:px-6 pt-5 flex flex-wrap items-center gap-3" aria-label="Page navigation">
+          {path !== "/app" ? <Link href="/app" className="inline-flex min-h-11 items-center gap-2 text-[15px] font-semibold text-ink-2 hover:text-ink"><span aria-hidden="true">&larr;</span> Back to your jobs</Link> : <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-[15px] font-semibold text-ink-2 hover:text-ink"><span aria-hidden="true">&larr;</span> Back to home</Link>}
         </div>
         <div className="flex-1 pb-16">{children}</div>
       </div>
@@ -179,7 +186,7 @@ function Account() {
         {shortHash(me.data.wallet)} ↗
       </a>
       <p className="text-[12px] text-ink-3 mt-0.5">Aevum Testnet · chain 44005</p>
-      <button className="mt-2 text-[13px] text-ink-2 hover:text-ink" onClick={() => void signOut()}>
+      <button className="mt-2 min-h-11 text-[15px] font-semibold text-ink-2 hover:text-ink" onClick={() => void signOut()}>
         Sign out
       </button>
       {failed ? <p role="alert" className="text-[12px] text-fail mt-1">You&apos;re still signed in: we couldn&apos;t reach the server. Try again.</p> : null}

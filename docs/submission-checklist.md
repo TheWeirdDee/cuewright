@@ -1,6 +1,10 @@
 # Submission and demo
 
-## Four-minute walkthrough
+## Submitted demo
+
+[Watch the 2:40 demo](https://youtu.be/4pSOkOskzHQ). The recorded recovery run is [run_665ecf39eb53](https://cuewright-six.vercel.app/evidence/run_665ecf39eb53).
+
+## Extended four-minute walkthrough
 
 Use the deployed build and real Aevum test transactions. Keep the completed evidence run open in another tab if testnet services are unavailable. Clearly say when showing an archived run.
 

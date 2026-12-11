@@ -11,6 +11,7 @@ import type Lenis from "lenis";
 export function SmoothScroll() {
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const pointer = window.matchMedia("(hover: hover) and (pointer: fine)");
     let disposed = false;
     let generation = 0;
     let instance: Lenis | null = null;
@@ -26,11 +27,11 @@ export function SmoothScroll() {
 
     const update = async () => {
       stop();
-      if (disposed || preference.matches) return;
+      if (disposed || preference.matches || !pointer.matches) return;
       const current = generation;
       try {
         const LenisClass = (await import("lenis")).default;
-        if (disposed || preference.matches || current !== generation) return;
+        if (disposed || preference.matches || !pointer.matches || current !== generation) return;
         instance = new LenisClass({
           duration: 1.2,
           easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -50,9 +51,11 @@ export function SmoothScroll() {
 
     void update();
     preference.addEventListener("change", update);
+    pointer.addEventListener("change", update);
     return () => {
       disposed = true;
       preference.removeEventListener("change", update);
+      pointer.removeEventListener("change", update);
       stop();
     };
   }, []);

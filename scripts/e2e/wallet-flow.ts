@@ -14,6 +14,8 @@
 //      DELETE_CHECK=1 after completion collects every signed link and download, deletes the recording and its
 //      subtitles from the job page, and checks that each link and file is gone while the receipts remain.
 import puppeteer, { type Page } from "puppeteer-core";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { createPublicClient, createWalletClient, hexToString, http, isHex, type Hex } from "viem";
 import { AEVUM_CHAIN_ID, AEVUM_RPC_URL, aevumChain, explorerTx } from "@cuewright/aevum";
 import { loadRoleAccount } from "@cuewright/settlement";
@@ -28,6 +30,13 @@ const UPLOAD = process.env.UPLOAD || "";
 const DELETE_CHECK = process.env.DELETE_CHECK === "1";
 /** DELETE_ONLY=<jobId>: sign in and run only the deletion check on a job of the test buyer that has already closed. */
 const DELETE_ONLY = process.env.DELETE_ONLY || "";
+const VIDEO_CAPTURE_DIR = process.env.VIDEO_CAPTURE_DIR;
+async function videoShot(page: Page, name: string) {
+  if (!VIDEO_CAPTURE_DIR) return;
+  await mkdir(VIDEO_CAPTURE_DIR, { recursive: true });
+  await new Promise((r) => setTimeout(r, 900));
+  await page.screenshot({ path: resolve(VIDEO_CAPTURE_DIR, `${name}.png`) as `${string}.png` });
+}
 const chain = aevumChain(process.env.AEVUM_RPC_URL || AEVUM_RPC_URL);
 const account = loadRoleAccount("test-buyer");
 const rpc = createPublicClient({ chain, transport: http() });
@@ -167,7 +176,7 @@ async function main() {
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: process.env.HEADFUL ? false : true, args: ["--window-size=1280,900", ...(process.env.CHROME_ARGS || "").split(";").filter(Boolean)] });
   try {
     const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 900 });
+    await page.setViewport(VIDEO_CAPTURE_DIR ? { width: 1440, height: 900, deviceScaleFactor: 1.5 } : { width: 1280, height: 900 });
     await page.exposeFunction("__cwWallet", async (method: string, paramsJson: string) => {
       try {
         return JSON.stringify({ result: await handle(method, JSON.parse(paramsJson) as unknown[]) });
@@ -213,6 +222,8 @@ async function main() {
     await page.waitForFunction(() => location.pathname.endsWith("/approve"), { timeout: 60_000 });
     const jobId = new URL(page.url()).pathname.split("/")[3]!;
     log(`job ${jobId}: reviewing the payment`);
+    await page.locator("button.btn-primary::-p-text(Approve)").setTimeout(60_000).wait();
+    await videoShot(page, "owner-approval");
 
     await page.locator("button.btn-primary::-p-text(Approve)").setTimeout(60_000).click();
     await page.waitForFunction(() => !location.pathname.endsWith("/approve"), { timeout: 180_000 });
@@ -283,12 +294,18 @@ async function main() {
       if (OWNER_ACTIONS && stage === "run" && d.segments.some((s) => s.state === "SETTLED")) {
         log("owner: revoking the agent from the job page");
         await page.locator("button::-p-text(Revoke agent on Aevum)").setTimeout(30_000).click();
+        await videoShot(page, "owner-revoke-confirmation");
         await page.locator("button.btn-primary::-p-text(Revoke agent)").setTimeout(30_000).click();
         await page.locator("::-p-text(Revocation sent.)").setTimeout(120_000).wait();
         stage = "revoked";
       }
       if (OWNER_ACTIONS && stage === "revoked" && d.pauseReason === "agent_revoked") {
         log("owner: agent revoked on chain; cancelling for a refund");
+        await videoShot(page, "owner-revoked");
+        if (VIDEO_CAPTURE_DIR) {
+          const snapshot = await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId);
+          await writeFile(resolve(VIDEO_CAPTURE_DIR, "revoked.json"), JSON.stringify(snapshot, null, 2));
+        }
         await page.reload({ waitUntil: "networkidle2" });
         await page.locator("button::-p-text(Cancel and refund)").setTimeout(30_000).click();
         await page.locator("button.btn-accent::-p-text(Cancel and refund)").setTimeout(30_000).click();
@@ -296,6 +313,11 @@ async function main() {
         stage = "cancelling";
       }
       if (["COMPLETE", "EXPIRED", "CANCELLED", "FAILED"].includes(d.status)) {
+        if (VIDEO_CAPTURE_DIR) {
+          await videoShot(page, "owner-final");
+          const snapshot = await page.evaluate(async (id) => (await fetch(`/v1/jobs/${id}`, { credentials: "include" })).json(), jobId);
+          await writeFile(resolve(VIDEO_CAPTURE_DIR, "owner.json"), JSON.stringify({ jobId, signed, snapshot }, null, 2));
+        }
         if (d.accounting?.fundingTx) log(`funding  ${explorerTx(d.accounting.fundingTx)}`);
         if (d.accounting?.closeTx) log(`close    ${explorerTx(d.accounting.closeTx)}`);
         log(`refunded ${d.accounting?.refunded ?? "-"} atomic`);

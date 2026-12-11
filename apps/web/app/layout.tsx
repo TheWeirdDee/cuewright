@@ -4,6 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import { Footer, Header, TestnetBanner } from "@/components/chrome";
 import { Providers } from "@/components/providers";
 import { SmoothScroll } from "@/components/smooth-scroll";
+import { PageMotion } from "@/components/page-motion";
 import { SiteOnly } from "@/components/site-chrome";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <Providers>
+          <PageMotion />
           <SiteOnly>
             <TestnetBanner />
             <Header />

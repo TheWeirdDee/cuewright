@@ -31,9 +31,13 @@ export default function Keys() {
       <RequireUser>
         {(me) =>
           me.isDemo ? (
-            <p className="well p-5 text-small text-ink-2">
+            <section className="well p-5 sm:p-7 text-body text-ink-2">
+              <h1 className="text-h2 text-ink mb-3">Agent keys need your own wallet</h1>
+              <p>
               You&apos;re using a demo test wallet, which can&apos;t create agent keys. Sign out from the menu, then sign in with your own wallet.
-            </p>
+              </p>
+              <Link href="/app" className="btn btn-secondary mt-5">Back to your jobs</Link>
+            </section>
           ) : (
             <Body />
           )
