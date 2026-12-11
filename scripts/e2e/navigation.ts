@@ -65,6 +65,9 @@ try {
     if (width < 768) {
       await page.click('button[aria-controls="mobile-nav"]');
       await page.waitForSelector("#mobile-nav");
+      await new Promise(r => setTimeout(r, 1200));
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "open public menu has no horizontal overflow");
+      await page.screenshot({ path: `${shots}/public-menu-${width}.png` });
       const fits = await page.$eval("#mobile-nav", el => el.getBoundingClientRect().bottom <= innerHeight + 1);
       assert(fits, "public menu fits viewport");
       await page.keyboard.press("Escape");

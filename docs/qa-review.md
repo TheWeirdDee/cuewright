@@ -49,5 +49,5 @@ Real customer demand, third-party worker participation, audited security and pro
 - Workspace pages have a persistent return link. The demo-wallet agent-key screen has a heading and a direct return action.
 - Navigation text is larger and bolder, with 44px or larger controls. Mobile menus fit the dynamic viewport and scroll independently, including in landscape.
 - Touch devices use native page scrolling. The workspace menu, desktop sidebar, and segment drawer opt out of wheel smoothing.
-- GSAP animates menu items and page headings, with cleanup on route changes and reduced-motion support.
+- GSAP animates the public dropdown navigation with staggered large type, with cleanup on route changes and reduced-motion support. The dashboard keeps restrained typography and no cinematic entrances.
 - Production build and web TypeScript checks passed. All 50 phone/desktop failure scenarios passed. Navigation checks passed at 320x568, 390x844, 844x390, and 1280x900; mobile screenshots were inspected. Touch-swipe scrolling and reduced-motion visibility also passed.

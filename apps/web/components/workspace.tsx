@@ -67,7 +67,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
-  const { menu, trigger } = useNavMotion(open, close, 1024);
+  const { menu, trigger } = useNavMotion(open, close, 1024, false);
   useEffect(() => setOpen(false), [path]);
 
   const nav = (
@@ -83,7 +83,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
                   <Link
                     href={it.href}
                     aria-current={on ? "page" : undefined}
-                    className={`flex items-center gap-2.5 rounded-lg px-3 min-h-11 py-2 text-[16px] font-semibold tracking-[-0.025em] transition-colors duration-150 ${
+                    className={`flex items-center gap-2.5 rounded-lg px-3 min-h-11 py-2 text-[15px] font-medium transition-colors duration-150 ${
                       on ? "bg-raise text-ink border border-line-2" : "text-ink-2 hover:text-ink hover:bg-surface border border-transparent"
                     }`}
                   >
@@ -105,7 +105,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh lg:grid lg:grid-cols-[280px_minmax(0,1fr)]">
       {/* Desktop sidebar */}
       <aside className="max-lg:hidden sticky top-0 h-dvh flex flex-col border-r border-line bg-chrome px-3 py-4">
-        <Link href="/" className="flex items-center gap-2.5 px-3 h-10 text-[22px] font-bold tracking-[-0.045em]" aria-label="Cuewright home">
+        <Link href="/" className="flex items-center gap-2.5 px-3 h-10 text-[18px] font-medium tracking-[-0.045em]" aria-label="Cuewright home">
           <Mark /> Cuewright
         </Link>
         <div data-lenis-prevent className="mt-4 flex-1 min-h-0 overflow-y-auto">{nav}</div>
@@ -115,7 +115,7 @@ export function Workspace({ children }: { children: React.ReactNode }) {
       {/* Mobile top bar */}
       <div className="lg:hidden sticky top-0 z-40 border-b border-line bg-black/80 backdrop-blur-xl">
         <div className="flex items-center justify-between h-16 px-4">
-          <Link href="/" className="flex items-center gap-2 text-[21px] font-bold tracking-[-0.045em]">
+          <Link href="/" className="flex items-center gap-2 text-[18px] font-medium tracking-[-0.045em]">
             <Mark /> Cuewright
           </Link>
           <button

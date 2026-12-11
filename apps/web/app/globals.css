@@ -734,7 +734,32 @@ main > * {
   #mobile-nav { max-height: calc(100dvh - 7.5rem); }
 }
 @media (max-width: 1023px) {
-  #ws-nav nav a { font-size: 20px; min-height: 48px; font-weight: 650; }
+  #ws-nav nav a { font-size: 16px; min-height: 48px; font-weight: 500; }
 }
 html, body { min-width: 0; }
 body { margin: 0; }
+
+/* Cinematic typography belongs to the public navigation, not the job dashboard. */
+#mobile-nav {
+  height: calc(100dvh - var(--menu-top, 7.5rem));
+  max-height: calc(100dvh - var(--menu-top, 7.5rem));
+  background: radial-gradient(ellipse at 100% 0%, #f08a520c, transparent 60%), #080808;
+  padding-inline: clamp(20px, 5vw, 40px);
+}
+.public-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 80px;
+  padding-block: 14px;
+  border-bottom: 1px solid #ffffff14;
+  font-size: clamp(32px, 8vw, 52px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -.045em;
+  transition: color .2s, padding-left .25s;
+}
+.public-menu-link:hover, .public-menu-link[aria-current="page"] { color: var(--color-copper); padding-left: 8px; }
+.public-menu-link .menu-number { font-size: 11px; font-weight: 500; letter-spacing: .04em; color: var(--color-ink-3); align-self: flex-start; padding-top: 5px; }
+.public-menu-link .menu-arrow { margin-left: auto; font-size: 25px; font-weight: 400; color: var(--color-ink-3); }
+@media (prefers-reduced-motion: reduce) { .public-menu-link { transition: none; } }

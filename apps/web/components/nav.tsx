@@ -88,16 +88,19 @@ export function Header() {
 
       {open ? (
         <div ref={menu} id="mobile-nav" data-lenis-prevent className="mobile-menu md:hidden border-t border-line px-4 pb-6 pt-4">
+        <p className="pt-3 pb-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-ink-3">Explore Cuewright</p>
         <nav aria-label="Mobile">
-          <ul className="grid gap-2">
-            {[{ href: "/app/jobs/new", label: "Start a job" }, ...NAV, { href: "/demo", label: "Run the live demo" }, { href: "/app", label: "Your jobs" }].map((n) => (
+          <ul className="grid">
+            {[{ href: "/app/jobs/new", label: "Start a job" }, ...NAV, { href: "/demo", label: "Run the live demo" }, { href: "/app", label: "Your jobs" }].map((n, index) => (
               <li key={n.href}>
                 <Link
                   href={n.href}
                   aria-current={active(path, n.href) ? "page" : undefined}
-                  className={`block rounded-xl px-3 py-3 text-[24px] font-semibold tracking-[-0.035em] ${active(path, n.href) ? "bg-raise text-ink" : "text-ink-2"}`}
+                  className="public-menu-link text-ink"
                 >
-                  {n.label}
+                  <span className="menu-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                  <span>{n.label}</span>
+                  <svg className="menu-arrow shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </Link>
               </li>
             ))}
